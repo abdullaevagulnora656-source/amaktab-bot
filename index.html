@@ -9342,22 +9342,8 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             // Asosiy fan, guruh ustozlari va sana bo'yicha alohida biriktirilgan
             // ustozlarning fanlari ham ko'rinishi kerak.
             let subjects = getClassSubjectsRaw(cls);
-            if (currentTeacher) {
-                const dateTeachers = lsGet('date_teachers', {}) || {};
-                const sameTeacher = value => String(value || '').split(',')
-                    .map(x => x.trim().toLocaleLowerCase()).filter(Boolean)
-                    .includes(currentTeacher.toLocaleLowerCase());
-                subjects = subjects.filter(subject => {
-                    if (sameTeacher(subject.teacher)) return true;
-                    const groups = lsGet(`groups_${cls}_${subject.name}`, []) || [];
-                    if (groups.some(g => sameTeacher(g.teacher))) return true;
-                    const prefix = `${cls}_${subject.name}_`;
-                    return Object.entries(dateTeachers).some(([key, value]) =>
-                        key.startsWith(prefix) && sameTeacher(value));
-                });
-            }
             if (!subjects.length) {
-                alert(currentTeacher ? 'Sizga biriktirilgan fanlar topilmadi.' : 'Bu sinfda fanlar topilmadi.');
+                alert('Bu sinfda fanlar topilmadi.');
                 return;
             }
             if (!entries.length) {
@@ -10718,6 +10704,57 @@ window.sendParentMessage=async function(){
   }, true);
 })();
 </script>
+
+<script id="quarterly-enter-down-final-fix">
+(() => {
+  if (window.__quarterlyEnterDownFinalFix) return;
+  window.__quarterlyEnterDownFinalFix = true;
+  const roots = '#v-quarter, #quarter-area, #quarterly-area';
+  const selector = 'input.gi, input.grade-edit-input, input.grade-input';
+  const usable = el => !!(el && el.matches(selector) && !el.disabled && !el.readOnly &&
+    !el.classList.contains('locked') &&
+    !el.closest('.journal-locked-cell, [aria-disabled="true"]') &&
+    el.getClientRects().length && el.closest(roots));
+  function nextBelow(el) {
+    const cell = el.closest('td, [role="gridcell"]');
+    const row = cell && cell.closest('tr');
+    const table = row && row.closest('table');
+    if (cell && row && table) {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      const ri = rows.indexOf(row), ci = cell.cellIndex;
+      for (let i = ri + 1; i < rows.length; i++) {
+        const td = rows[i].cells && rows[i].cells[ci];
+        const candidate = td && td.querySelector(selector);
+        if (usable(candidate)) return candidate;
+      }
+    }
+    const root = el.closest(roots);
+    const all = Array.from(root.querySelectorAll(selector)).filter(usable);
+    const index = all.indexOf(el);
+    return index >= 0 ? all[index + 1] || null : null;
+  }
+  function advance(ev) {
+    const el = ev.target;
+    if (!usable(el)) return;
+    const next = nextBelow(el);
+    if (!next) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    try { el.dispatchEvent(new Event('change', {bubbles:true})); } catch (_) {}
+    el.blur();
+    next.focus();
+    next.scrollIntoView({block:'nearest', inline:'nearest'});
+  }
+  document.addEventListener('keydown', ev => {
+    if ((['Enter','Go','Next'].includes(ev.key) || ev.keyCode === 13) &&
+        !ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey) advance(ev);
+  }, true);
+  document.addEventListener('beforeinput', ev => {
+    if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') advance(ev);
+  }, true);
+})();
+</script>
+
 </body>
 </html>
 <script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="1d62ab26-c258-4fc7-9659-1a7ac817baae" data-app-host="app.netlify.com" data-account-tier="free"></script>
