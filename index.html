@@ -7985,7 +7985,15 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         const myLessons = dayLessons.filter(l => {
             if (!mySubjects.includes(l.name)) return false;
             const group = getStudentGroupForSubject(cls, l.name, name);
-            return !group || (group.name && group.index >= 0);
+            if (group && (!group.name || group.index < 0)) return false;
+            // Faqat aynan shu o‘quvchi + fan + sana (+ guruh) katagi qulflangan bo‘lsa,
+            // shu dars uning kunlik jadvalidan yashiriladi. Boshqa fan/darslar qoladi.
+            const gi = group && group.index >= 0 ? group.index : -1;
+            const dates = generateDates(cls, l.name, myQuarter, gi);
+            const dIdx = dates.findIndex(x => (x.iso === viewDateIso || x.date === viewDateStr) && Number(x.instance || 0) === Number(l.lessonIndex || 0));
+            const studentKey = getStudentKeyByName(cls, name);
+            const locks = (lsGet('lock_settings', {}) || {})[cls] || {};
+            return !(dIdx >= 0 && isCellLocked(locks, studentKey, l.name, myQuarter, dIdx, gi));
         });
 
         if (myLessons.length === 0) {
@@ -8119,7 +8127,14 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             const myDayLessons = lessons.filter(l => {
                 if (!mySubjects.includes(l.name)) return false;
                 const group = getStudentGroupForSubject(cls, l.name, name);
-                return !group || (group.name && group.index >= 0);
+                if (group && (!group.name || group.index < 0)) return false;
+                // Haftalik jadvalda ham faqat qulflangan individual katakka tegishli dars yashiriladi.
+                const gi = group && group.index >= 0 ? group.index : -1;
+                const dates = generateDates(cls, l.name, myQuarter, gi);
+                const dIdx = dates.findIndex(x => (x.iso === ds || x.date === dateStr) && Number(x.instance || 0) === Number(l.lessonIndex || 0));
+                const studentKey = getStudentKeyByName(cls, name);
+                const locks = (lsGet('lock_settings', {}) || {})[cls] || {};
+                return !(dIdx >= 0 && isCellLocked(locks, studentKey, l.name, myQuarter, dIdx, gi));
             });
             let listHtml = '';
             if (myDayLessons.length === 0) listHtml = '<p style="color:#94a3b8; font-size:12px; margin:5px 0;">Dars yo\'q</p>';
