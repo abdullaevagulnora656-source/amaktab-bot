@@ -841,6 +841,7 @@
 #table-area td.s-name, #quarter-area td.s-name, #quarterly-area td.s-name, #jami-area td.s-name, #total-report-area td.s-name { display:table-cell!important; max-width:150px!important; overflow:hidden!important; white-space:nowrap!important; text-overflow:ellipsis!important; }
 </style>
     <meta name="google-site-verification" content="rlAel3U-U67gaVtouS45nXshYMla_sFc6E2R4nu5jO8" />
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
 
@@ -857,6 +858,8 @@
         <input type="text" id="t-name-input" class="gi login-entry-input" style="width:250px; height:45px; font-size:16px; margin-bottom:10px; font-weight:normal; display:inline-block; position:relative; z-index:2; pointer-events:auto;" placeholder="Login..." autocomplete="username" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="next" readonly="false"> <br>
         <input type="password" id="t-pass-input" class="gi login-entry-input" style="width:250px; height:45px; font-size:16px; margin-bottom:10px; font-weight:normal; display:inline-block; position:relative; z-index:2; pointer-events:auto;" placeholder="Parol..." autocomplete="current-password" inputmode="text" enterkeyhint="go" readonly="false"> <br>
         <button onclick="login()" class="tab-btn active" style="width: 250px;">Kirish</button>
+        <div style="margin:10px auto 0;max-width:280px;color:#64748b;font-size:12px;">Yoki xodim sifatida Google hisob bilan kiring</div>
+        <div id="google-signin-button" style="display:flex;justify-content:center;margin:8px auto 0;min-height:42px;"></div>
     </div>
 </div>
 
@@ -1258,9 +1261,10 @@
                         <input id="new-employee-name" class="gi" style="width:190px;height:38px;text-align:left;font-weight:normal;" placeholder="Ism familiya">
                         <input id="new-employee-login" class="gi" style="width:145px;height:38px;text-align:left;font-weight:normal;" placeholder="Login">
                         <input id="new-employee-pass" type="text" class="gi" style="width:145px;height:38px;text-align:left;font-weight:normal;" placeholder="Parol">
+                        <input id="new-employee-google-email" type="email" class="gi" style="width:220px;height:38px;text-align:left;font-weight:normal;" placeholder="Google email (ixtiyoriy)">
                         <button class="tab-btn" style="background:#059669;color:white;border:0;height:38px;" onclick="addEmployee()">➕ Xodim qo‘shish</button>
                     </div>
-                    <div style="font-size:12px;color:#065f46;margin-bottom:8px;">Xodim tartib raqami avtomatik beriladi. Sinf, fan, guruh yoki sana biriktirish joyiga shu raqamni yozing.</div>
+                    <div style="font-size:12px;color:#065f46;margin-bottom:8px;">Xodim tartib raqami avtomatik beriladi. Google orqali kirish uchun xodimning Google email manzilini ham kiriting.</div>
                     <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px;margin-bottom:10px;">
                         <b style="display:block;color:#166534;font-size:13px;margin-bottom:7px;">🔎 Xodimni qidirish</b>
                         <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
@@ -2759,6 +2763,28 @@
     });
 
     function switchLoginTab(which) { /* yagona kirish oynasi */ }
+    // Google hisob faqat admin biriktirgan xodim emaili bilan kiradi.
+    window.loginEmployeeByGoogleEmail = function(email) {
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+        if (!normalizedEmail) return alert('Google hisob emaili olinmadi.');
+        const employees = lsGet('employees_list', []) || [];
+        const matches = employees.filter(e => String(e.googleEmail || '').trim().toLowerCase() === normalizedEmail);
+        if (matches.length !== 1) {
+            alert(matches.length > 1
+                ? 'Bu Google email bir nechta xodimga biriktirilgan. Admin emailni tekshirsin.'
+                : 'Bu Google email xodimlar ro‘yxatiga biriktirilmagan. Admin sozlamalarida xodimga Google email kiriting.');
+            return;
+        }
+        const employee = matches[0];
+        teacher = String(employee.name || '').trim();
+        localStorage.setItem('loggedTeacher', teacher);
+        localStorage.setItem('loggedEmployeeId', String(employee.number || employee.id || ''));
+        localStorage.removeItem('loggedStudent');
+        loggedStudent = null;
+        setTimeout(initJournalSideMenu, 0);
+        showMain();
+    };
+
     function login() {
         const loginValue = document.getElementById('t-name-input').value.trim();
         const password = document.getElementById('t-pass-input')?.value || '';
@@ -5261,6 +5287,7 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
             <input class="gi" style="width:155px;height:32px;text-align:left;font-weight:normal;" value="${hEsc(e.name||'')}" onchange="updateEmployee(${i},'name',this.value)" placeholder="Ism familiya">
             <input class="gi" style="width:115px;height:32px;text-align:left;font-weight:normal;" value="${hEsc(e.login||'')}" onchange="updateEmployee(${i},'login',this.value)" placeholder="Login">
             <input class="gi" style="width:115px;height:32px;text-align:left;font-weight:normal;" value="${hEsc(e.password||'')}" onchange="updateEmployee(${i},'password',this.value)" placeholder="Parol">
+            <input class="gi" type="email" style="width:190px;height:32px;text-align:left;font-weight:normal;" value="${hEsc(e.googleEmail||'')}" onchange="updateEmployee(${i},'googleEmail',this.value)" placeholder="Google email">
             <button class="tab-btn" style="background:#fee2e2;color:#b91c1c;border:0;padding:5px 9px;" onclick="deleteEmployee(${i})">🗑️</button>
         </div>`).join('');
     };
@@ -5272,6 +5299,7 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
         const name = document.getElementById('new-employee-name').value.trim();
         const login = document.getElementById('new-employee-login').value.trim();
         const password = document.getElementById('new-employee-pass').value;
+        const googleEmail = (document.getElementById('new-employee-google-email')?.value || '').trim().toLowerCase();
         if (!name || !login || !password) return alert('Ism-familiya, login va parolni kiriting.');
         const list = getEmployeesList();
         const conflict=credentialConflict(login,password,'','',-1);
@@ -5281,9 +5309,9 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
             return;
         }
         const number = list.reduce((m,e)=>Math.max(m,Number(e.number||0)),0)+1;
-        list.push({number, id:number, name, login, password});
+        list.push({number, id:number, name, login, password, googleEmail});
         saveEmployeesList(list);
-        ['new-employee-name','new-employee-login','new-employee-pass'].forEach(id=>document.getElementById(id).value='');
+        ['new-employee-name','new-employee-login','new-employee-pass','new-employee-google-email'].forEach(id=>document.getElementById(id).value='');
         renderEmployeesList();
         alert('Xodim qo‘shildi. Tartib raqami: ' + number);
     };
@@ -11638,3 +11666,42 @@ td.journal-locked-cell .grade-value-chip {
 #top-info-bar{margin-bottom:12px!important;}
 #top-teacher-name{font-weight:800;}
 </style>
+
+<script type="module">
+import { getAuth, GoogleAuthProvider, signInWithCredential } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+const GOOGLE_CLIENT_ID = "120782588271-9ouucsmm2uf9tmam9jb1of8n79ujrho1.apps.googleusercontent.com";
+const auth = getAuth();
+window.__googleCredentialLogin = async function(response) {
+  try {
+    if (!response || !response.credential) throw new Error('Google token topilmadi.');
+    const credential = GoogleAuthProvider.credential(response.credential);
+    const result = await signInWithCredential(auth, credential);
+    const email = result.user && result.user.email;
+    if (!email) throw new Error('Google hisob emaili olinmadi.');
+    if (typeof window.loginEmployeeByGoogleEmail !== 'function') throw new Error('Kirish moduli hali tayyor emas.');
+    window.loginEmployeeByGoogleEmail(email);
+  } catch (err) {
+    console.error('Google login:', err);
+    alert('Google orqali kirish amalga oshmadi. Google/Firebase sozlamalarini tekshiring. ' + (err && err.message ? err.message : ''));
+  }
+};
+function initGoogleSignIn() {
+  if (!window.google?.accounts?.id) { setTimeout(initGoogleSignIn, 300); return; }
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: window.__googleCredentialLogin,
+    auto_select: false,
+    cancel_on_tap_outside: true
+  });
+  const target = document.getElementById('google-signin-button');
+  if (target) {
+    target.innerHTML = '';
+    window.google.accounts.id.renderButton(target, {
+      type:'standard', theme:'outline', size:'large', text:'signin_with',
+      shape:'rectangular', width:250, locale:'uz'
+    });
+  }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initGoogleSignIn);
+else initGoogleSignIn();
+</script>
