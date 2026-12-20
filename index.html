@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="uz">
 <head>
+    <meta name="google-site-verification" content="bG_eh9pdpiuVSefsbHY1eU6j6pTKn89twQwl4riC794">
 <meta charset="UTF-8" />
 <!-- This site is hosted on Netlify. Anyone can build and deploy a site
      like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=1d62ab26-c258-4fc7-9659-1a7ac817baae
@@ -869,26 +870,17 @@
         </div>
     </div>
 
-    <div class="teacher-info-panel" id="teacher-info-panel">
-        <span class="info-item"><span class="info-label">👨‍🏫 Sinf rahbari:</span><span id="teacher-info-class-teacher" style="font-weight:700;">—</span></span>
-        <span class="info-item"><span class="info-label">📚 Fan:</span><span id="teacher-info-subject" style="font-weight:700;">—</span></span>
-        <span class="info-item"><span class="info-label">👥 Ustoz:</span><span id="teacher-info-subject-teacher" style="font-weight:700;">—</span></span>
-    </div>
-
-    <div class="top-info-bar" id="top-info-bar">
-        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <span class="class-teacher-line" style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1e293b;background:#f1f5f9;padding:2px 10px;border-radius:12px;font-weight:600;">
-                <span style="color:#64748b;font-weight:500;">👨‍🏫 Sinf rahbari:</span>
-                <span id="class-teacher-display" style="font-weight:700; color:#1e293b;">—</span>
-            </span>
-            <span style="font-size: 12px; background: #eef2ff; padding: 2px 10px; border-radius: 12px; color: #3730a3; font-weight: 600;">
-                <span style="color:#64748b;font-weight:500;">👥 Guruh ustozlari:</span>
-                <span id="subject-teachers-display" style="font-weight:600;">—</span>
-            </span>
-            <span><span class="teacher-label">⏰ Smena:</span><span id="class-shift-display" style="font-weight:600; color:#1e293b;">—</span></span>
-            <span class="date-display" id="date-display">📅 </span>
-            <span style="margin-left:auto; font-size:12px; color:#64748b;"><span class="teacher-label">📚 Fan:</span><span id="subject-name-display" style="font-weight:500;">—</span></span>
-        </div>
+    <div class="top-info-bar" id="top-info-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span style="font-size:12px;background:#eef2ff;padding:4px 10px;border-radius:12px;color:#3730a3;font-weight:700;">
+            👨‍🏫 Ustoz: <span id="top-teacher-name"></span>
+        </span>
+        <span style="font-size:12px;background:#f1f5f9;padding:4px 10px;border-radius:12px;color:#1e293b;font-weight:700;">
+            ⏰ Smena: <span id="class-shift-display">—</span>
+        </span>
+        <span class="class-teacher-line" style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1e293b;background:#f1f5f9;padding:4px 10px;border-radius:12px;font-weight:600;">
+            <span style="color:#64748b;font-weight:500;">👨‍🏫 Sinf rahbari:</span>
+            <span id="class-teacher-display" style="font-weight:700;color:#1e293b;">—</span>
+        </span>
     </div>
 
     <button class="journal-hamburger" id="journal-menu-toggle" type="button" aria-label="Jurnal menyusi" onclick="toggleJournalMenus()" style="display:none;">:</button>
@@ -916,6 +908,7 @@
         <button class="tab-btn" id="my-login-history-btn" onclick="openMyLoginHistory()">🕘 Mening kirish tarixim</button>
         <button class="tab-btn teacher-audit-menu-btn" onclick="openTeacherGradeAudit()">🕒 Baholar tarixi</button>
         <button class="tab-btn" id="student-login-ranking-btn" type="button" onclick="openStudentLoginRanking()" style="background:#1d4ed8;color:white;border:none;">🏆 O‘quvchilar kirish reytingi</button>
+        <button class="tab-btn" id="journal-view-info-btn" type="button" onclick="openJournalInfoView()" style="background:#0f766e;color:white;border:none;">ℹ️ Ma’lumotlarni ko‘rish</button>
         <input type="date" id="date-pick" class="gi" style="width:150px; height:38px" onchange="render()">
         <select id="c-select" class="gi" style="width:110px; height:38px" onchange="onClassChange()"></select>
         <select id="s-select" class="gi" style="width:160px; height:38px" onchange="onSubjectChange()"></select>
@@ -986,6 +979,16 @@
     </div>
 
     <div id="student-body"></div>
+</div>
+
+<div id="journal-info-view-modal" class="modal">
+    <div class="modal-content" style="max-width:560px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #eee;padding-bottom:10px;gap:10px;">
+            <h2 style="margin:0;">ℹ️ Jurnal ma’lumotlari</h2>
+            <button class="tab-btn" style="background:#ef4444;color:white;border:none;" onclick="closeJournalInfoView()">Yopish</button>
+        </div>
+        <div id="journal-info-view-content" style="display:grid;gap:9px;margin-top:16px;"></div>
+    </div>
 </div>
 
 <div id="report-modal" class="modal">
@@ -2821,8 +2824,51 @@
         else if (teacher) showMain();
         document.getElementById('weekly-controls').style.display = 'none';
         updateDateDisplay();
+        updateJournalDatePickerVisibility();
+        applyJournalMissingVisibility();
         initKeyboardSystem();
     });
+
+
+    function refreshJournalInfoView() {
+        const val = id => { const el = document.getElementById(id); return el ? (el.value || '').trim() : ''; };
+        const selected = id => { const el = document.getElementById(id); return el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '—'; };
+        const cls = val('c-select');
+        const sub = val('s-select');
+        const groupIndex = val('g-select');
+        const groups = cls && sub ? (lsGet(`groups_${cls}_${sub}`, []) || []) : [];
+        const group = groupIndex !== '' && groupIndex !== 'all' ? groups[parseInt(groupIndex,10)] : null;
+        const classTeacher = cls ? ((getClassTeachers() || {})[cls] || '—') : '—';
+        const dateValue = val('date-pick');
+        let dateText = '—';
+        if (dateValue) { const d = new Date(dateValue + 'T00:00:00'); dateText = d.toLocaleDateString('uz-UZ',{year:'numeric',month:'long',day:'numeric'}); }
+        const classSubjects = cls ? (getClassSubjectsRaw(cls) || []) : [];
+        const subjectObj = sub ? classSubjects.find(item => String(item.name || '').trim() === sub) : null;
+        const assignedSubjectTeacher = subjectObj && subjectObj.teacher ? String(subjectObj.teacher).trim() : '';
+        const assignedGroupTeacher = group && group.teacher ? String(group.teacher).trim() : '';
+        const displayedTeacher = assignedGroupTeacher || assignedSubjectTeacher || '—';
+        const topTeacherName = document.getElementById('top-teacher-name');
+        if (topTeacherName) topTeacherName.textContent = displayedTeacher;
+        const rows = [
+            ['Ustoz', displayedTeacher],
+            ['Sinf', selected('c-select')],
+            ['Fan', selected('s-select')],
+            ['Guruh', group ? (group.name || selected('g-select')) : (groupIndex ? selected('g-select') : 'Guruh tanlanmagan')],
+            ['Smena', cls ? (getClassShift(cls) === 'evening' ? 'Kechki' : 'Ertalabki') : '—'],
+            ['Sinf rahbari', classTeacher],
+            ['Tanlangan sana', dateText],
+            ['Ko‘rinish', currentView === 'quarter' ? 'Choraklik' : currentView === 'weekly' ? 'Haftalik' : 'Kunlik']
+        ];
+        const content = document.getElementById('journal-info-view-content');
+        if (content) content.innerHTML = rows.map(([k,v]) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;"><span style="color:#64748b;font-size:13px;">${hEsc(k)}</span><b style="text-align:right;color:#1e293b;font-size:13px;">${hEsc(String(v || '—'))}</b></div>`).join('');
+    }
+    window.openJournalInfoView = function() {
+        refreshJournalInfoView();
+        const modal = document.getElementById('journal-info-view-modal');
+        if (modal) modal.style.display = 'block';
+        if (typeof closeJournalSideMenu === 'function') closeJournalSideMenu();
+    };
+    window.closeJournalInfoView = function() { const modal = document.getElementById('journal-info-view-modal'); if (modal) modal.style.display = 'none'; };
 
     function updateDateDisplay() {
         const di = document.getElementById('date-pick');
@@ -2842,21 +2888,31 @@
     }
 
     function updateSubjectTeachersDisplay(cls) {
-        const el = document.getElementById('subject-teachers-display');
-        if (!el) return;
-        if (!cls) { el.textContent = '—'; return; }
-        const sub = document.getElementById('s-select').value;
+        const sub = document.getElementById('s-select')?.value || '';
         const gSel = document.getElementById('g-select');
         const gIdx = gSel ? gSel.value : 'all';
-        if (gIdx !== 'all' && gIdx !== '' && sub) {
-            const groups = lsGet(`groups_${cls}_${sub}`, []);
-            const g = groups[parseInt(gIdx)];
-            if (g && g.teacher && g.teacher.trim()) {
-                el.textContent = g.teacher.trim();
-                return;
+        let selectedTeacher = '';
+        if (cls && sub) {
+            if (gIdx !== 'all' && gIdx !== '') {
+                const groups = lsGet(`groups_${cls}_${sub}`, []) || [];
+                const g = groups[parseInt(gIdx, 10)];
+                if (g && g.teacher && String(g.teacher).trim()) selectedTeacher = String(g.teacher).trim();
+            }
+            if (!selectedTeacher) {
+                const classSubs = getClassSubjectsRaw(cls) || [];
+                const subjectObj = classSubs.find(item => String(item.name || '').trim() === String(sub).trim());
+                if (subjectObj && subjectObj.teacher) selectedTeacher = String(subjectObj.teacher).trim();
             }
         }
-        el.textContent = '—';
+        const shownName = selectedTeacher || '—';
+        const topTeacherName = document.getElementById('top-teacher-name');
+        if (topTeacherName) topTeacherName.textContent = shownName;
+        const el = document.getElementById('subject-teachers-display');
+        if (el) el.textContent = shownName;
+        const infoModal = document.getElementById('journal-info-view-modal');
+        if (infoModal && infoModal.style.display !== 'none' && typeof refreshJournalInfoView === 'function') {
+            refreshJournalInfoView();
+        }
     }
 
     function journalMenuPreferenceKey() {
@@ -2915,6 +2971,7 @@
         Array.from(toolbar.querySelectorAll(':scope > button')).forEach(el => controls.appendChild(el));
         controls.style.display = 'flex';
         window.applyJournalMenuPreference();
+        applyJournalMissingVisibility();
     }
     window.applyJournalMenuPreference = function() {
         const toggle = document.getElementById('journal-menu-toggle');
@@ -2955,6 +3012,8 @@
         setTimeout(initJournalSideMenu, 0);
         const empId = localStorage.getItem('loggedEmployeeId');
         document.getElementById('t-welcome').innerText = "👨‍💼 " + teacher + (empId ? "  ·  Xodim №" + empId : "");
+        const topTeacherName = document.getElementById('top-teacher-name');
+        if (topTeacherName) topTeacherName.textContent = teacher || '—';
         window.reloadClassSelects();
         if (localStorage.getItem('last_selected_date')) document.getElementById('date-pick').value = localStorage.getItem('last_selected_date');
         else document.getElementById('date-pick').value = isoOfDate(new Date());
@@ -5359,7 +5418,30 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
         alert("✅ O'quvchi muvaffaqiyatli ko'chirildi!");
     };
 
-    function setView(v) { currentView = v; localStorage.setItem('last_view', v); document.getElementById('weekly-controls').style.display = (v==='weekly') ? 'flex' : 'none'; render(); }
+    function updateJournalDatePickerVisibility() {
+        const picker = document.getElementById('date-pick');
+        if (picker) picker.style.display = currentView === 'quarter' ? 'none' : '';
+    }
+    function applyJournalMissingVisibility() {
+        const visible = localStorage.getItem('journal_missing_visibility') !== 'false';
+        document.querySelectorAll('.journal-missing-dot').forEach(dot => {
+            dot.style.display = visible ? 'inline-block' : 'none';
+        });
+        const btn = document.getElementById('journal-missing-toggle');
+        if (btn) {
+            btn.textContent = visible ? '🔴 Yo‘q ma’lumotlarni ko‘rish: ON' : '⚪ Yo‘q ma’lumotlarni ko‘rish: OFF';
+            btn.style.background = visible ? '#fff7ed' : '#f1f5f9';
+            btn.style.color = visible ? '#9a3412' : '#475569';
+            btn.style.borderColor = visible ? '#fed7aa' : '#cbd5e1';
+        }
+    }
+    window.toggleJournalMissingVisibility = function() {
+        const next = localStorage.getItem('journal_missing_visibility') === 'false';
+        localStorage.setItem('journal_missing_visibility', next ? 'true' : 'false');
+        applyJournalMissingVisibility();
+    };
+
+    function setView(v) { currentView = v; localStorage.setItem('last_view', v); document.getElementById('weekly-controls').style.display = (v==='weekly') ? 'flex' : 'none'; updateJournalDatePickerVisibility(); render(); }
     function setWeeklyLayout(l) { weeklyLayout = l; localStorage.setItem('weekly_layout', l); document.getElementById('layout-vertical').classList.toggle('active-layout', l==='vertical'); document.getElementById('layout-horizontal').classList.toggle('active-layout', l==='horizontal'); render(); }
     function setQ(q) { activeQuarter = q; window.__manualQuarterSelection = true; localStorage.setItem('last_Q', q); render(); if (loggedStudent) renderStudentView(); }
     function onClassChange() { updateSubjectsList(); updateGroupSelect(); updateClassTeacherDisplay(document.getElementById('c-select').value); updateClassShiftDisplay(document.getElementById('c-select').value); updateSubjectTeachersDisplay(document.getElementById('c-select').value); updateTeacherInfoPanel(document.getElementById('c-select').value); render(); }
@@ -5510,6 +5592,7 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
         document.getElementById('v-daily').classList.toggle('active', currentView==='daily');
         document.getElementById('v-quarter').classList.toggle('active', currentView==='quarter');
         document.getElementById('v-weekly').classList.toggle('active', currentView==='weekly');
+        updateJournalDatePickerVisibility();
         renderQuarterButtons();
         if (currentView === 'daily') document.getElementById('table-area').innerHTML = renderDaily(cls);
         else if (currentView === 'quarter') document.getElementById('table-area').innerHTML = renderQuarter(cls);
@@ -5521,6 +5604,7 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
         updateClassShiftDisplay(cls);
         updateSubjectTeachersDisplay(cls);
         updateTeacherInfoPanel(cls);
+        applyJournalMissingVisibility();
     }
 
     function getSortedStudentEntries(cls, skipGroupFilter, groupOverride) {
@@ -11547,3 +11631,9 @@ td.journal-locked-cell .grade-value-chip {
   document.addEventListener('pointercancel', () => { pointerStart = null; }, true);
 })();
 </script>
+
+<style id="teacher-top-cleanup-final">
+#teacher-info-panel{display:none!important;}
+#top-info-bar{margin-bottom:12px!important;}
+#top-teacher-name{font-weight:800;}
+</style>
