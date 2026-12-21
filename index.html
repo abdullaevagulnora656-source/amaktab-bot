@@ -10,7 +10,13 @@
      like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=1d62ab26-c258-4fc7-9659-1a7ac817baae
      Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title id="site-title">aMaktab</title>
+<title id="site-title">aMaktab 2 — Elektron Maktab</title>
+<meta name="description" content="aMaktab 2 — Elektron Maktab. O‘quvchilar baholari, dars jadvali va maktabdagi o‘quv jarayonini boshqarish tizimi.">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="aMaktab 2 — Elektron Maktab">
+<meta property="og:description" content="aMaktab 2 — Elektron Maktab va maktabdagi o‘quv jarayonini boshqarish tizimi.">
+<meta property="og:url" content="https://amaktab2.netlify.app/">
 
 <!-- Excel va Word kutubxonalari -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -142,6 +148,10 @@
     onValue(ref(db, 'date_teachers/'), (snap) => {
         const data = snap.val(); if (!data) return;
         setLS('date_teachers', data); fireRefresh();
+    });
+    onValue(ref(db, 'term_teacher_assignments/'), (snap) => {
+        const data = snap.val();
+        if (data !== null && data !== undefined) { setLS('term_teacher_assignments', data); fireRefresh(); }
     });
     onValue(ref(db, 'lock_settings/'), (snap) => {
         const data = snap.val(); if (!data) return;
@@ -841,6 +851,29 @@
 #table-area td.s-name, #quarter-area td.s-name, #quarterly-area td.s-name, #jami-area td.s-name, #total-report-area td.s-name { display:table-cell!important; max-width:150px!important; overflow:hidden!important; white-space:nowrap!important; text-overflow:ellipsis!important; }
 </style>
     <meta name="google-site-verification" content="rlAel3U-U67gaVtouS45nXshYMla_sFc6E2R4nu5jO8" />
+<style id="term-lock-grade-colors-match-daily">
+/* Chorak, imtihon, natija va yillik ustunlarida qulflangan bahoning rangi
+   kunlik jurnaldagi kabi saqlanadi; faqat katak atrofi qulflangan fon bo‘ladi. */
+#total-report-area td.grade-outer-cell.journal-locked-cell { background:#e6e9ee !important; }
+#total-report-area td.grade-outer-cell > input.gi:disabled,
+#report-area td.grade-outer-cell > input.gi:disabled {
+  opacity:1 !important; -webkit-text-fill-color:currentColor !important;
+  filter:none !important; color:inherit;
+}
+#total-report-area td.grade-outer-cell > input.gi:disabled[style*="background"],
+#report-area td.grade-outer-cell > input.gi:disabled[style*="background"] {
+  opacity:1 !important; filter:none !important;
+}
+#total-report-area .grade-value-chip { opacity:1 !important; filter:none !important; border:0 !important; box-shadow:none !important; }
+</style>
+
+<style id="quarter-locked-input-preserve-grade-color-final">
+/* Chorak ustuni: input disabled qoladi, lekin .gi.locked kulrang filtri qo‘llanmaydi.
+   Qulflangan fon faqat tashqi TD (.journal-locked-cell) da qoladi. */
+#table-area td.quarter-grade-cell > input.gi:disabled {
+  opacity:1 !important; filter:none !important; cursor:not-allowed !important;
+}
+</style>
 </head>
 
 
@@ -1037,6 +1070,9 @@
         <div style="margin-top:15px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:#f8fafc; padding:10px; border-radius:10px; border:1px solid #e2e8f0;">
             <label style="font-size:13px; font-weight:600;">📅 Boshlanish: <input type="date" id="ts-start" class="gi" style="width:150px; height:34px;" onchange="renderTeacherSchedule()"></label>
             <label style="font-size:13px; font-weight:600;">📅 Tugash: <input type="date" id="ts-end" class="gi" style="width:150px; height:34px;" onchange="renderTeacherSchedule()"></label>
+            <label style="font-size:13px;font-weight:700;">Chorak:
+              <select id="ts-quarter" class="gi" style="height:34px;min-width:130px;" onchange="selectTeacherScheduleQuarter(this.value)"></select>
+            </label>
             <button class="tab-btn" style="background:#4361ee; color:white; border:none; padding:6px 12px;" onclick="setTeacherScheduleWeek()">Bugungi hafta</button>
             <button class="tab-btn" style="background:#8b5cf6; color:white; border:none; padding:6px 12px;" onclick="setTeacherScheduleToday()">Bugun</button>
             <span id="ts-now-indicator" style="margin-left:auto; font-size:12px; font-weight:600; color:#0e7490; background:#ecfeff; padding:4px 12px; border-radius:20px;"></span>
@@ -3083,6 +3119,14 @@
         const wkEnd = new Date(wkStart); wkEnd.setDate(wkStart.getDate() + 6);
         document.getElementById('ts-start').value = isoOfDate(wkStart);
         document.getElementById('ts-end').value = isoOfDate(wkEnd);
+        const tq = document.getElementById('ts-quarter');
+        if (tq) {
+            const key = teacherScheduleQuarterStorageKey();
+            tq.innerHTML = '<option value="AUTO">Sanaga qarab</option>' + getQuarters().map(q => `<option value="${jEsc(q.id)}">${hEsc(q.name)}</option>`).join('');
+            const saved = localStorage.getItem(key) || 'AUTO';
+            tq.value = [...tq.options].some(o=>o.value===saved) ? saved : 'AUTO';
+            if (tq.value !== 'AUTO') applyTeacherScheduleQuarter(tq.value, false);
+        }
         document.getElementById('teacher-schedule-modal').style.display = 'block';
         teacherScheduleAutoScrollPending = true; // Avtomatik sana joylashuvi faqat jadval qayta ochilganda ishlaydi.
         renderTeacherSchedule();
@@ -3111,6 +3155,23 @@
         for (const q of quarters) if (q.start && q.end && iso >= q.start && iso <= q.end) return q.id;
         return activeQuarter;
     }
+
+    function teacherScheduleQuarterStorageKey() {
+        return 'teacher_schedule_quarter_' + String(localStorage.getItem('loggedEmployeeId') || teacher || 'teacher').replace(/[^a-zA-Z0-9_-]/g,'_');
+    }
+    function applyTeacherScheduleQuarter(qid, redraw=true) {
+        const q = getQuarters().find(x => x.id === qid);
+        if (!q) return;
+        const start = document.getElementById('ts-start'), end = document.getElementById('ts-end');
+        if (q.start && start) start.value = q.start;
+        if (q.end && end) end.value = q.end;
+        if (redraw) renderTeacherSchedule();
+    }
+    window.selectTeacherScheduleQuarter = function(qid) {
+        localStorage.setItem(teacherScheduleQuarterStorageKey(), qid || 'AUTO');
+        if (qid === 'AUTO') { setTeacherScheduleWeek(); return; }
+        applyTeacherScheduleQuarter(qid, true);
+    };
 
     window.renderTeacherSchedule = function() {
         const body = document.getElementById('teacher-schedule-body');
@@ -3445,16 +3506,45 @@
         const loggedId = String(localStorage.getItem('loggedEmployeeId') || '').trim();
         if (!current || !loggedId || !assignedNames || !teacherNameMatches(assignedNames, current)) return false;
         const employees = lsGet('employees_list', []) || [];
-        const employee = employees.find(e =>
-            String(e.number || e.id || '').trim() === loggedId &&
-            String(e.name || '').trim().toLocaleLowerCase('uz') === current.toLocaleLowerCase('uz')
-        );
+        const employee = employees.find(e => {
+            const fullName = [e.name, e.surname || e.lastName || e.family || e.familiya].filter(Boolean).join(' ').trim();
+            return String(e.number || e.id || '').trim() === loggedId &&
+                String(fullName || e.name || '').trim().toLocaleLowerCase('uz') === current.toLocaleLowerCase('uz');
+        });
         return !!employee;
+    }
+
+    function getTermTeacherAssignment(cls, sub, q, groupIdx) {
+        if (typeof window.termAssignmentValue !== 'function') return '';
+        const assigned = window.termAssignmentValue(cls, sub, q, groupIdx);
+        if (assigned) return assigned;
+        if (typeof window.termAssignmentHasScope === 'function' && window.termAssignmentHasScope(cls, sub, q)) return '__ASSIGNMENT_REQUIRED__';
+        return '';
+    }
+
+    function termAssignmentAllows(cls, sub, term) {
+        const assigned = getTermTeacherAssignment(cls, sub, term, 'all');
+        return !assigned || loggedEmployeeAccountMatchesTeacher(assigned);
+    }
+    function termAssignmentAllowsGroup(cls, sub, term, groupIdx) {
+        const groupKey = Number.isInteger(Number(groupIdx)) && Number(groupIdx) >= 0 ? String(Number(groupIdx)) : 'all';
+        const assigned = getTermTeacherAssignment(cls, sub, term, groupKey);
+        return !assigned || loggedEmployeeAccountMatchesTeacher(assigned);
+    }
+    function termAssignmentAllowsStudent(cls, sub, term, studentName) {
+        const groupInfo = typeof getStudentGroupForSubject === 'function' ? getStudentGroupForSubject(cls, sub, studentName) : null;
+        const groupKey = groupInfo && groupInfo.index >= 0 ? String(groupInfo.index) : 'all';
+        const assigned = getTermTeacherAssignment(cls, sub, term, groupKey);
+        if (!assigned) return true;
+        const current = String(teacher || localStorage.getItem('loggedTeacher') || '').trim();
+        const isAdmin = (getAdminsList() || []).some(a => teacherNameMatches(a && a.name, current));
+        return isAdmin || loggedEmployeeAccountMatchesTeacher(assigned);
     }
 
     function hasTeacherGradeIdentity(cls, sub, q, dIdx, groupIdx, ltShort, dateIso) {
         const current = String(teacher || localStorage.getItem('loggedTeacher') || '').trim();
         if (!current) return false;
+        // Chorak/imtihon/natija/yillik biriktiruvi kunlik sana kataklariga yoyilmaydi.
         const admins = getAdminsList() || [];
         const isAdmin = admins.some(a => teacherNameMatches(a && a.name, current));
         if (isAdmin) return true;
@@ -3479,6 +3569,7 @@
     function teacherGroupScopeAllows(cls, sub, q, dIdx, groupIdx, ltShort) {
         const current = String(teacher || localStorage.getItem('loggedTeacher') || '').trim();
         if (!current) return false;
+        // Chorak/imtihon/natija/yillik biriktiruvi kunlik sana kataklariga yoyilmaydi.
         const admins = getAdminsList() || [];
         if (admins.some(a => teacherNameMatches(a && a.name, current))) return true;
         const dateAssigned = getSpecificDateTeacherForGrade(cls, sub, q, dIdx, groupIdx, ltShort);
@@ -3804,6 +3895,8 @@
             else if (q.students && typeof q.students === 'object') Object.values(q.students).forEach(a => stTotal += a.length);
             html += `<div class="quarter-admin-row">
                 <span style="font-weight:bold; width:25px; font-size:12px;">${i+1}.</span>
+                <button class="quarter-select-btn" title="Yuqoriga" ${i===0?'disabled':''} onclick="moveQuarterOrder('${jEsc(q.id)}',-1)">↑</button>
+                <button class="quarter-select-btn" title="Pastga" ${i===quarters.length-1?'disabled':''} onclick="moveQuarterOrder('${jEsc(q.id)}',1)">↓</button>
                 <input type="text" class="gi" style="width:130px; height:32px; font-weight:normal; text-align:left;" value="${hEsc(q.name||'')}" onchange="updateQuarterField('${jEsc(q.id)}', 'name', this.value)">
                 <input type="text" class="gi" style="width:60px; height:32px; font-weight:normal; text-align:center;" value="${hEsc(q.btn||'')}" maxlength="10" onchange="updateQuarterField('${jEsc(q.id)}', 'btn', this.value)">
                 <input type="date" class="gi" style="width:140px; height:32px; font-weight:normal;" value="${hEsc(q.start||'')}" onchange="updateQuarterField('${jEsc(q.id)}', 'start', this.value)">
@@ -3819,6 +3912,18 @@
         });
         cont.innerHTML = html;
     };
+    window.moveQuarterOrder = function(id, direction) {
+        const quarters = getQuarters();
+        const from = quarters.findIndex(q => q.id === id);
+        const to = from + Number(direction);
+        if (from < 0 || to < 0 || to >= quarters.length) return;
+        [quarters[from], quarters[to]] = [quarters[to], quarters[from]];
+        saveQuarters(quarters);
+        renderQuartersAdmin(); renderQuarterButtons(); renderStudentQuarterList();
+        render(); if (loggedStudent) renderStudentView();
+        if (typeof renderTeacherSchedule === 'function') renderTeacherSchedule();
+    };
+
     window.updateQuarterField = function(id, field, val) {
         const quarters = getQuarters();
         const q = quarters.find(x => x.id === id);
@@ -4905,6 +5010,33 @@ Davom etasizmi? Bu amalni ortga qaytarib bo‘lmaydi.`)) return;
     border-left-width: 1px !important;
     border-right-width: 1px !important;
   }
+}
+</style>
+
+<style id="jami-report-locked-grade-colors-final-fix">
+/* Jami oynasi aslida #report-area ichida chiziladi. Qulflangan chorak/imtihon/natija/yillik kataklar kunlikdagi baho rangini saqlaydi. */
+#report-area td.grade-outer-cell.journal-locked-cell {
+  background:#f2f4f7 !important; background-color:#f2f4f7 !important;
+  background-image:none !important; border-color:#e1e5ea !important;
+  box-shadow:none !important;
+}
+#report-area td.grade-outer-cell.journal-locked-cell > input.gi,
+#report-area td.grade-outer-cell.journal-locked-cell > input.gi:disabled,
+#report-area td.grade-outer-cell > input.gi.locked,
+#report-area td.grade-outer-cell > input.gi.locked:disabled {
+  opacity:1 !important; filter:none !important;
+  -webkit-text-fill-color:currentColor !important;
+  color:inherit; background-clip:padding-box !important;
+}
+#report-area td.grade-outer-cell.journal-locked-cell .grade-value-chip,
+#report-area td.journal-locked-cell .grade-value-chip {
+  opacity:1 !important; filter:none !important;
+  -webkit-text-fill-color:currentColor !important;
+  border:0 !important; outline:0 !important; box-shadow:none !important;
+}
+#report-area td.grade-outer-cell.journal-locked-cell > input.gi[style*="background"],
+#report-area td.grade-outer-cell > input.gi.locked[style*="background"] {
+  background-color:inherit;
 }
 </style>
 </head><body><h2>Baholar tarixi va audit hisoboti</h2><p>Jami: ${data.length} ta amal</p><table><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${data.map(r=>`<tr>${r.map((v,i)=>`<td style="${i===1?`background:${auditActionColor(v)}`:''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</table><script>window.onload=()=>window.print()<\/script>
@@ -6424,8 +6556,10 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
                 const qLocked = lockTrue(locksAll.cells?.[studentKey]?.[sub]?.[activeQuarter]?.['__quarter']);
                 const qt = dtTeachersAll[`${cls}_${sub}_${activeQuarter}_quarter`] || '';
                 const hasQ = qt ? checkAccess(qt) : isAllowedForStudent(cls, sub, subObj, entry.name);
-                const roQ = !hasQ || qLocked;
-                combined += `<td class="avg-cell">${avg}</td><td class="grade-outer-cell quarter-grade-cell ${roQ?'journal-locked-cell':''}"><input type="text" class="gi ${qVal?'has-value':''} ${roQ?'locked':''}" style="${getGradeStyle(qVal)}" value="${hEsc(qVal)}" ${roQ?'disabled':''} onchange="this.value=this.value.toLocaleUpperCase();saveMQ('${jEsc(activeQuarter)}','${jEsc(cls)}','${jEsc(sub)}','${jEsc(studentKey)}',this.value,-1)"></td></tr>`;
+                const termQ = getTermTeacherAssignment(cls, sub, activeQuarter, 'all');
+                const termQAccess = termQ ? loggedEmployeeAccountMatchesTeacher(termQ) : hasQ;
+                const roQ = !termQAccess || qLocked;
+                combined += `<td class="avg-cell">${avg}</td><td class="grade-outer-cell quarter-grade-cell ${roQ?'journal-locked-cell':''}">${roQ ? (qVal ? `<span class="grade-value-chip" style="${getGradeStyle(qVal)}">${hEsc(qVal)}</span>` : '') : `<input type="text" class="gi ${qVal?'has-value':''}" style="${getGradeStyle(qVal)}" value="${hEsc(qVal)}" onchange="this.value=this.value.toLocaleUpperCase();saveMQ('${jEsc(activeQuarter)}','${jEsc(cls)}','${jEsc(sub)}','${jEsc(studentKey)}',this.value,-1)">`}</td></tr>`;
             });
             return combined + `</tbody></table>`;
         }
@@ -6501,10 +6635,12 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             const qLocked = lockTrue(locks.cells?.[studentKey]?.[sub]?.[activeQuarter]?.['__quarter']);
             const qt = dtT[`${cls}_${sub}_${activeQuarter}_quarter`] || '';
             const hasQ = qt ? checkAccess(qt) : isAllowedForStudent(cls, sub, subObj, studentName);
-            const roQ = !hasQ || qLocked;
+            const termQ = getTermTeacherAssignment(cls, sub, activeQuarter, selectedGroupIdx);
+            const termQAccess = termQ ? loggedEmployeeAccountMatchesTeacher(termQ) : hasQ;
+            const roQ = !termQAccess || qLocked;
             const qStyle = getGradeStyle(qVal);
             const qHv = qVal ? 'has-value' : '';
-            h += `<td class="avg-cell">${avg}</td><td class="grade-outer-cell quarter-grade-cell ${roQ?'journal-locked-cell':''}"><input type="text" class="gi ${qHv} ${roQ?'locked':''}" style="${qStyle}" value="${hEsc(qVal)}" ${roQ?'disabled':''} onchange="this.value=this.value.toLocaleUpperCase();saveMQ('${jEsc(activeQuarter)}','${jEsc(cls)}','${jEsc(sub)}','${jEsc(studentKey)}',this.value,${selectedGroupIdx})"></td></tr>`;
+            h += `<td class="avg-cell">${avg}</td><td class="grade-outer-cell quarter-grade-cell ${roQ?'journal-locked-cell':''}">${roQ ? (qVal ? `<span class="grade-value-chip" style="${getGradeStyle(qVal)}">${hEsc(qVal)}</span>` : '') : `<input type="text" class="gi ${qHv}" style="${qStyle}" value="${hEsc(qVal)}" onchange="this.value=this.value.toLocaleUpperCase();saveMQ('${jEsc(activeQuarter)}','${jEsc(cls)}','${jEsc(sub)}','${jEsc(studentKey)}',this.value,${selectedGroupIdx})">`}</td></tr>`;
         });
         return h + `</tbody></table>`;
     }
@@ -6746,7 +6882,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             const at = dtT[`${cls}_${sub}_annual`] || '';
             // Yillik baho uchun sana/dars ustuniga tegishli bo‘lmagan o‘zgaruvchilar
             // ishlatilmaydi: ular eski kodda ReferenceError keltirib, Hisobotni yopib qo‘ygan.
-            const hasA = at ? checkAccess(at) : isAllowedForStudent(cls, sub, subObj, name);
+            const hasA = !termAssignmentAllowsStudent(cls, sub, 'ANNUAL', name) ? false : (at ? checkAccess(at) : isAllowedForStudent(cls, sub, subObj, name));
             h += `<td class="avg-cell">${avg}</td><td class="y-col"><input type="text" class="gi" style="${hasA?getGradeStyle(yVal):''}" value="${hEsc(yVal)}" ${!hasA?'disabled':''} onchange="saveY('${jEsc(yKey)}', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td></tr>`;
         });
         document.getElementById('report-area').innerHTML = h + `</tbody></table>`;
@@ -6794,9 +6930,9 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
                 const allSubjectVals = subjectQuarterValues.concat([imt,nat,yil].filter(Boolean));
                 studentAllValues.push(...allSubjectVals);
                 const subjectAvg = formatGradeAverage(allSubjectVals, '—');
-                h += `<td><input type="text" class="gi" style="${getGradeStyle(imt)} width:40px" value="${hEsc(imt)}" onchange="saveExtra('${jEsc(cls)}','${jEsc(s.name)}','Imtihon', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
-                      <td><input type="text" class="gi" style="${getGradeStyle(nat)} width:40px" value="${hEsc(nat)}" onchange="saveExtra('${jEsc(cls)}','${jEsc(s.name)}','Natija', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
-                      <td class="y-col"><input type="text" class="gi" style="${getGradeStyle(yil)} width:40px" value="${hEsc(yil)}" onchange="saveY('marks_Annual_${jEsc(cls)}_${jEsc(s.name)}', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
+                h += `<td><input type="text" class="gi" style="${getGradeStyle(imt)} width:40px" value="${hEsc(imt)}" ${termAssignmentAllows(cls,s.name,'EXAM')?'':'disabled'} onchange="saveExtra('${jEsc(cls)}','${jEsc(s.name)}','Imtihon', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
+                      <td><input type="text" class="gi" style="${getGradeStyle(nat)} width:40px" value="${hEsc(nat)}" ${termAssignmentAllows(cls,s.name,'RESULT')?'':'disabled'} onchange="saveExtra('${jEsc(cls)}','${jEsc(s.name)}','Natija', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
+                      <td class="y-col"><input type="text" class="gi" style="${getGradeStyle(yil)} width:40px" value="${hEsc(yil)}" ${termAssignmentAllows(cls,s.name,'ANNUAL')?'':'disabled'} onchange="saveY('marks_Annual_${jEsc(cls)}_${jEsc(s.name)}', this.dataset.k, this.value)" data-k="${hEsc(studentKey)}"></td>
                       <td style="text-align:center;font-weight:900;color:#1d4ed8;background:#eff6ff;padding:8px;">${hEsc(subjectAvg)}</td>`;
             });
             const overallAvg = formatGradeAverage(studentAllValues, '—');
@@ -9480,10 +9616,15 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
                     quarters.forEach((q, qi) => {
                         const qv = (item.quarterMarks[qi][studentKey] || {}).__quarter || '';
                         if (qv !== '') quarterValues.push(qv);
-                        h += `<td style="${getGradeStyle(qv)};padding:8px;">${hEsc(qv)}</td>`;
+                        const qAllowed = termAssignmentAllowsStudent(cls, subject.name, q.id, entry.name);
+                        const qLockClass = qAllowed ? '' : 'journal-locked-cell';
+                        h += `<td class="grade-outer-cell ${qLockClass}" style="padding:8px;text-align:center;min-width:42px;">${qv ? `<span class="grade-value-chip" style="${getGradeStyle(qv)}">${hEsc(qv)}</span>` : ''}</td>`;
                     });
                     const imt = item.imt[studentKey] || '';
                     const nat = item.nat[studentKey] || '';
+                    const imtAllowed = termAssignmentAllowsStudent(cls, subject.name, 'EXAM', entry.name);
+                    const natAllowed = termAssignmentAllowsStudent(cls, subject.name, 'RESULT', entry.name);
+                    const yilAllowed = termAssignmentAllowsStudent(cls, subject.name, 'ANNUAL', entry.name);
                     let halfYear = '';
                     if (quarters.length >= 2) {
                         const q1 = (getMarks(quarters[0].id, cls, subject.name)[studentKey] || {}).__quarter || '';
@@ -9492,10 +9633,10 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
                             halfYear = formatAverageNumber((Number(q1) + Number(q2)) / 2);
                     }
                     const yil = item.yil[studentKey] || '';
-                    h += `<td><input type="text" class="gi" style="${getGradeStyle(imt)};width:40px" value="${hEsc(imt)}" onchange="saveExtra('${jEsc(cls)}','${jEsc(subject.name)}','Imtihon',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
-                    h += `<td><input type="text" class="gi" style="${getGradeStyle(nat)};width:40px" value="${hEsc(nat)}" onchange="saveExtra('${jEsc(cls)}','${jEsc(subject.name)}','Natija',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
+                    h += `<td class="grade-outer-cell ${imtAllowed?'':'journal-locked-cell'}"><input type="text" class="gi ${imtAllowed?'':'locked'}" style="${getGradeStyle(imt)};width:40px" value="${hEsc(imt)}" ${imtAllowed?'':'disabled'} onchange="saveExtra('${jEsc(cls)}','${jEsc(subject.name)}','Imtihon',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
+                    h += `<td class="grade-outer-cell ${natAllowed?'':'journal-locked-cell'}"><input type="text" class="gi ${natAllowed?'':'locked'}" style="${getGradeStyle(nat)};width:40px" value="${hEsc(nat)}" ${natAllowed?'':'disabled'} onchange="saveExtra('${jEsc(cls)}','${jEsc(subject.name)}','Natija',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
                     h += `<td style="padding:8px;font-weight:bold;color:#4361ee">${halfYear || '—'}</td>`;
-                    h += `<td class="y-col"><input type="text" class="gi" style="${getGradeStyle(yil)};width:40px" value="${hEsc(yil)}" onchange="saveY('marks_Annual_${jEsc(cls)}_${jEsc(subject.name)}',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
+                    h += `<td class="y-col grade-outer-cell ${yilAllowed?'':'journal-locked-cell'}"><input type="text" class="gi ${yilAllowed?'':'locked'}" style="${getGradeStyle(yil)};width:40px" value="${hEsc(yil)}" ${yilAllowed?'':'disabled'} onchange="saveY('marks_Annual_${jEsc(cls)}_${jEsc(subject.name)}',this.dataset.k,this.value)" data-k="${hEsc(studentKey)}"></td>`;
                 });
                 h += '</tr>';
             });
@@ -10855,6 +10996,106 @@ window.sendParentMessage=async function(){
 })();
 </script>
 
+
+<script id="settings-navigation-and-term-assignments">
+(function(){
+  if(window.__settingsNavigationTermAssignments) return;
+  window.__settingsNavigationTermAssignments=true;
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function classes(){ try{return typeof getClassesList==='function'?getClassesList():JSON.parse(localStorage.getItem('classesList')||'[]')}catch(e){return []} }
+  function employees(){try{let x=JSON.parse(localStorage.getItem('employees_list')||'[]');return Array.isArray(x)?x:Object.values(x||{})}catch(e){return []}}
+  function subjects(cls){try{let x=JSON.parse(localStorage.getItem('class_subs_'+cls)||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}
+  function groups(cls,sub){try{let x=JSON.parse(localStorage.getItem('groups_'+cls+'_'+sub)||'[]');return Array.isArray(x)?x:[]}catch(e){return []}}
+  function store(){try{return JSON.parse(localStorage.getItem('term_teacher_assignments')||'{}')}catch(e){return {}}}
+  function save(o){localStorage.setItem('term_teacher_assignments',JSON.stringify(o)); if(window.__fbWriter)window.__fbWriter('term_teacher_assignments/',o); }
+  function key(c,s,q,g){return [c,s,q,(g==null?'all':g)].join('::')}
+  window.renderTermTeacherAssignments=function(){
+    const root=$('term-teacher-assignment-list'); if(!root)return;
+    const cls=$('tta-class')?.value||'', sub=$('tta-subject')?.value||'', q=$('tta-term')?.value||'', g=$('tta-group')?.value||'all';
+    const data=store(), k=key(cls,sub,q,g), val=data[k]||'';
+    const emp=employees();
+    root.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <b style="font-size:13px">${esc(cls)} · ${esc(sub)} · ${esc($('tta-term')?.selectedOptions[0]?.text||q)} · ${g==='all'?'Barcha guruhlar':'Guruh '+(Number(g)+1)}</b>
+      <select id="tta-teacher" class="gi" style="min-width:220px;height:36px"><option value="">— Ustozni tanlang —</option>${emp.map(e=>{const full=[e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim();return {value:full||e.name||'',label:full||e.name||''}}).filter(x=>x.value).sort((a,b)=>a.label.localeCompare(b.label,'uz')).map(x=>`<option value="${esc(x.value)}">${esc(x.label)}</option>`).join('')}</select>
+      <button class="tab-btn" style="background:#059669;color:white;border:0" onclick="saveTermTeacherAssignment()">💾 Biriktirish</button>
+      <button class="tab-btn" style="background:#64748b;color:white;border:0" onclick="clearTermTeacherAssignment()">Olib tashlash</button>
+    </div><div style="font-size:12px;color:#64748b;margin-top:7px">Hozir biriktirilgan: <b>${esc(val||'—')}</b></div>`;
+    const sel=$('tta-teacher'); if(sel){ const found=emp.find(e=>{const n=[e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim();return String(n||e.name)===String(val)||String(e.name)===String(val)}); if(found)sel.value=String([found.name,found.surname||found.lastName||found.family||found.familiya].filter(Boolean).join(' ').trim()||found.name); }
+  };
+  function refreshSubjects(){
+    const cls=$('tta-class')?.value||'', ss=$('tta-subject'); if(!ss)return;
+    const arr=subjects(cls); ss.innerHTML='<option value="">— Fan —</option>'+arr.map(x=>`<option value="${esc(x.name||x)}">${esc(x.name||x)}</option>`).join('');
+    refreshGroups();
+  }
+  function refreshGroups(){
+    const cls=$('tta-class')?.value||'', sub=$('tta-subject')?.value||'', gs=$('tta-group'); if(!gs)return;
+    const arr=groups(cls,sub); gs.innerHTML='<option value="all">Barcha guruhlar</option>'+arr.map((x,i)=>`<option value="${i}">${esc(x.name||('Guruh '+(i+1)))}</option>`).join('');
+    window.renderTermTeacherAssignments();
+  }
+  window.saveTermTeacherAssignment=function(){
+    const c=$('tta-class')?.value,s=$('tta-subject')?.value,q=$('tta-term')?.value,g=$('tta-group')?.value||'all',v=$('tta-teacher')?.value;
+    if(!c||!s||!q||!v)return alert('Sinf, fan, davr va ustozni tanlang.');
+    const e=employees().find(x=>{const n=[x.name,x.surname||x.lastName||x.family||x.familiya].filter(Boolean).join(' ').trim();return String(n||x.name)===String(v)||String(x.name)===String(v)});
+    const o=store();o[key(c,s,q,g)]=e?([e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim()||e.name||v):v;save(o);window.renderTermTeacherAssignments();alert('Ustoz biriktirildi.');
+  };
+  window.clearTermTeacherAssignment=function(){
+    const c=$('tta-class')?.value,s=$('tta-subject')?.value,q=$('tta-term')?.value,g=$('tta-group')?.value||'all',o=store();
+    delete o[key(c,s,q,g)];save(o);window.renderTermTeacherAssignments();
+  };
+  window.termAssignmentValue=function(c,s,q,g){
+    const o=store();return o[key(c,s,q,g)]||o[key(c,s,q,'all')]||'';
+  };
+  window.termAssignmentHasScope=function(c,s,q){
+    const prefix=[c,s,q].join('::')+'::';return Object.keys(store()).some(k=>k.startsWith(prefix));
+  };
+  function mount(){
+    const body=$('settings-body'); if(!body||$('term-teacher-assignment-panel'))return;
+    const panel=document.createElement('section');panel.id='term-teacher-assignment-panel';
+    panel.style.cssText='background:#eff6ff;border:1px solid #bfdbfe;padding:14px;border-radius:12px;margin:14px 0';
+    panel.innerHTML=`<h3 style="margin:0 0 8px;color:#1d4ed8">🎓 Chorak, imtihon, natija va yillik ustoz biriktirish</h3>
+      <p style="font-size:12px;color:#475569;margin:0 0 10px">Sinf, fan, chorak/bo‘lim va guruhni tanlab, ustozni ism-familiyasi bilan belgilang. Biriktirish faqat tanlangan chorak yakuni (yoki imtihon/natija/yillik) katagiga ta’sir qiladi; kunlik sanalardagi kataklarga tatbiq etilmaydi.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">
+       <label style="font-size:12px;font-weight:700">Sinf<select id="tta-class" class="gi" style="width:100%;height:36px"></select></label>
+       <label style="font-size:12px;font-weight:700">Fan<select id="tta-subject" class="gi" style="width:100%;height:36px"></select></label>
+       <label style="font-size:12px;font-weight:700">Bo‘lim<select id="tta-term" class="gi" style="width:100%;height:36px"></select></label>
+       <label style="font-size:12px;font-weight:700">Guruh<select id="tta-group" class="gi" style="width:100%;height:36px"></select></label>
+      </div><div id="term-teacher-assignment-list" style="margin-top:10px;background:white;border:1px solid #dbeafe;border-radius:8px;padding:10px"></div>`;
+    const qpanel=body.querySelector('#quarters-admin-list')?.parentElement;
+    if(qpanel)qpanel.parentElement.insertBefore(panel,qpanel.nextSibling);else body.insertBefore(panel,body.firstChild);
+    const ts=$('tta-term');
+    let qlist=[];try{qlist=JSON.parse(localStorage.getItem('quarter_settings')||'{}').quarters||[]}catch(e){}
+    ts.innerHTML=qlist.map(q=>`<option value="${esc(q.id)}">${esc(q.name||q.id)}</option>`).join('')+'<option value="EXAM">Imtihon</option><option value="RESULT">Natija</option><option value="ANNUAL">Yillik</option>';
+    const cs=$('tta-class');cs.innerHTML='<option value="">— Sinf —</option>'+classes().map(c=>`<option>${esc(c)}</option>`).join('');
+    cs.onchange=refreshSubjects;$('tta-subject').onchange=refreshGroups;$('tta-term').onchange=window.renderTermTeacherAssignments;$('tta-group').onchange=window.renderTermTeacherAssignments;
+    if(cs.options.length>1){cs.selectedIndex=1;refreshSubjects();}
+  }
+  function settingsSearch(){
+    const body=$('settings-body');if(!body||$('settings-section-search'))return;
+    const wrap=document.createElement('div');wrap.id='settings-section-search';wrap.style.cssText='position:sticky;top:0;z-index:30;background:#fff;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin:0 0 14px;box-shadow:0 2px 8px #0001';
+    wrap.innerHTML='<b style="display:block;font-size:13px;margin-bottom:6px">🔎 Sozlamalar bo‘limini qidirish</b><div style="display:flex;gap:7px"><input id="settings-section-query" class="gi" style="height:38px;flex:1;text-align:left" placeholder="Bo‘lim bosh harfi yoki to‘liq nomi"><button id="settings-section-go" class="tab-btn" style="background:#2563eb;color:white;border:0">Qidirish</button></div><div id="settings-section-hits" style="font-size:12px;color:#64748b;margin-top:5px"></div>';
+    body.insertBefore(wrap,body.firstChild);
+    const input=$('settings-section-query'),hits=$('settings-section-hits');
+    function search(){
+      const q=input.value.trim().toLocaleLowerCase('uz');const nodes=[...body.querySelectorAll('h2,h3,h4')].filter(n=>!n.closest('#settings-section-search'));
+      const matches=nodes.filter(n=>!q||n.textContent.trim().toLocaleLowerCase('uz').includes(q)||n.textContent.trim().toLocaleLowerCase('uz').startsWith(q));
+      if(!q){hits.textContent='Bo‘lim nomining bosh harfi yoki to‘liq nomini yozing.';return}
+      if(!matches.length){hits.textContent='Bo‘lim topilmadi.';return}
+      hits.innerHTML=matches.slice(0,8).map((n,i)=>`<button type="button" data-hit="${i}" style="display:block;width:100%;text-align:left;border:0;background:#f1f5f9;padding:7px;margin-top:4px;border-radius:6px">${esc(n.textContent.trim())}</button>`).join('');
+      hits.querySelectorAll('[data-hit]').forEach((b,i)=>b.onclick=()=>{const n=matches[i];n.scrollIntoView({behavior:'smooth',block:'start'});n.style.outline='2px solid #3b82f6';setTimeout(()=>n.style.outline='',1600)});
+    }
+    $('settings-section-go').onclick=search;input.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
+  }
+  document.addEventListener('click',e=>{if(e.target.closest('[onclick="verifySettingsPass()"]'))setTimeout(()=>{mount();settingsSearch()},80)});
+  const oldInit=window.initSettingsBody;
+  document.addEventListener('DOMContentLoaded',()=>{mount();settingsSearch()});
+  // Sync realtime branch
+  try{
+    const cfg=JSON.parse(localStorage.getItem('term_teacher_assignments')||'{}');
+    if(window.__fbReady && window.__fbWriter){} 
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
 <script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="1d62ab26-c258-4fc7-9659-1a7ac817baae" data-app-host="app.netlify.com" data-account-tier="free"></script>
@@ -11652,4 +11893,16 @@ td.journal-locked-cell .grade-value-chip {
 #teacher-info-panel{display:none!important;}
 #top-info-bar{margin-bottom:12px!important;}
 #top-teacher-name{font-weight:800;}
+</style>
+
+<style id="quarter-locked-grade-chip-preserve-color-v2">
+#quarter-area td.quarter-grade-cell.journal-locked-cell .grade-value-chip,
+#quarterly-area td.quarter-grade-cell.journal-locked-cell .grade-value-chip,
+#v-quarter td.quarter-grade-cell.journal-locked-cell .grade-value-chip {
+  opacity:1 !important; filter:none !important; -webkit-filter:none !important;
+  color:inherit; border:0 !important; outline:0 !important; box-shadow:none !important;
+}
+#quarter-area td.quarter-grade-cell, #quarterly-area td.quarter-grade-cell, #v-quarter td.quarter-grade-cell {
+  text-align:center !important; vertical-align:middle !important;
+}
 </style>
