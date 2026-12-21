@@ -8191,6 +8191,17 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             });
         }
 
+        // Sana almashtirilganda faqat Kunlik bo‘limini yangilaymiz.
+        // Shu yo‘l bilan Baholarim, fanlar, mavzular va haftalik jadval qayta hisoblanmaydi.
+        if (window.__studentDateOnlyRefresh === true) {
+            window.__studentDateOnlyRefresh = false;
+            const dailyCard = document.querySelector('#student-body [data-stu-key="daily"] .stu-content');
+            if (dailyCard) dailyCard.innerHTML = dailyHtml;
+            const todayDisplay = document.getElementById('student-today-display');
+            if (todayDisplay) todayDisplay.textContent = `📅 ${viewDate.toLocaleDateString('uz-UZ', {timeZone:'Asia/Tashkent', weekday:'long', year:'numeric', month:'long', day:'numeric' })}`;
+            return;
+        }
+
         let subjHtml = '';
         if (mySubObjs.length === 0) subjHtml = '<p style="color:#94a3b8; font-size:13px;">Sizga fanlar biriktirilmagan.</p>';
         else mySubObjs.forEach(s => {
@@ -8512,8 +8523,12 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         let iso = localStorage.getItem('student_view_date');
         if (!iso) iso = isoOfDate(new Date());
         const d = new Date(iso + 'T00:00:00');
-        d.setDate(d.getDate() + delta);
-        localStorage.setItem('student_view_date', isoOfDate(d));
+        d.setDate(d.getDate() + Number(delta || 0));
+        const nextIso = isoOfDate(d);
+        if (nextIso === iso) return;
+        localStorage.setItem('student_view_date', nextIso);
+        // Bitta bosishda sanani darhol almashtirish; butun kabinetni qayta chizmaslik.
+        window.__studentDateOnlyRefresh = true;
         renderStudentView();
     };
 
