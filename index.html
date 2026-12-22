@@ -12097,3 +12097,75 @@ td.journal-locked-cell .grade-value-chip {
 })();
 
 </script>
+
+<!-- Chorak/yakuniy ustunlar uchun qo‘shimcha klaviatura navigatsiyasi -->
+<script id="quarter-end-keyboard-navigation">
+(function(){
+  if(window.__quarterEndKeyboardNavigationV1) return;
+  window.__quarterEndKeyboardNavigationV1 = true;
+  const roots = '#table-area';
+  const selector = 'input.gi:not([disabled]):not(.locked), input.grade-edit-input:not([disabled]):not(.locked)';
+  function cellInput(td){
+    if(!td || td.closest('.journal-locked-cell')) return null;
+    const x=td.querySelector(selector);
+    return x && !x.disabled ? x : null;
+  }
+  function nextCell(td,dir){
+    const row=td.closest('tr'), table=td.closest('table');
+    if(!row || !table) return null;
+    if(dir==='left' || dir==='right'){
+      let c=td;
+      while(c = dir==='left' ? c.previousElementSibling : c.nextElementSibling){
+        const x=cellInput(c); if(x) return c;
+      }
+      return null;
+    }
+    const rows=Array.from(row.parentElement ? row.parentElement.rows : table.rows);
+    const at=rows.indexOf(row), step=dir==='up'?-1:1, col=td.cellIndex;
+    for(let i=at+step;i>=0 && i<rows.length;i+=step){
+      const c=rows[i].cells && rows[i].cells[col];
+      if(cellInput(c)) return c;
+    }
+    return null;
+  }
+  function move(el,dir,e){
+    const td=el.closest('#table-area td');
+    if(!td) return false;
+    const dest=nextCell(td,dir);
+    if(!dest) return false;
+    e.preventDefault(); e.stopImmediatePropagation();
+    // Saqlash hodisasini yuboramiz, lekin blur/click qilmaymiz:
+    // mobil klaviatura yopilmasdan keyingi katakka fokus ko‘chadi.
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+    const input=cellInput(dest);
+    if(input){
+      try{input.focus({preventScroll:true})}catch(_){input.focus()}
+      try{input.setSelectionRange(input.value.length,input.value.length)}catch(_){}
+      const scroller=dest.closest('.table-responsive,.table-scroll,.journal-scroll') || dest;
+      try{scroller.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})}catch(_){dest.scrollIntoView({block:'nearest',inline:'nearest'})}
+    }
+    return true;
+  }
+  document.addEventListener('keydown',function(e){
+    const el=e.target;
+    if(!el || !el.matches || !el.matches(selector) || !el.closest(roots)) return;
+    let dir=null;
+    if(e.key==='ArrowUp') dir='up';
+    else if(e.key==='ArrowDown') dir='down';
+    else if(e.key==='ArrowLeft'){
+      if(el.selectionStart===el.selectionEnd && el.selectionStart>0) return;
+      dir='left';
+    } else if(e.key==='ArrowRight'){
+      if(el.selectionStart===el.selectionEnd && el.selectionEnd<el.value.length) return;
+      dir='right';
+    } else if(e.key==='Enter' || e.key==='Go' || e.key==='Next' || e.keyCode===13) dir='down';
+    if(dir) move(el,dir,e);
+  },true);
+  document.addEventListener('focusin',function(e){
+    if(e.target && e.target.matches && e.target.matches(selector) && e.target.closest(roots)){
+      e.target.setAttribute('enterkeyhint','next');
+      e.target.setAttribute('autocomplete','off');
+    }
+  },true);
+})();
+</script>
