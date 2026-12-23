@@ -7042,8 +7042,8 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
                     ${(canEdit && !locked) ? `<span class="delete-btn" onclick="clearPlan('${jEsc(planKey)}', '${jEsc(dk)}','${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})">✕</span>` : ''}
                     <div style="display:flex;align-items:center;"><span class="date-label">${isToday?'📌 BUGUN: ':''}${hEsc(d.date)} (${d.instance+1}-dars)${locked?' 🔒':''}</span>
                     <input type="text" class="note-inp" data-plan-nav="note" value="${hEsc(plans[dk]?.note||'')}" ${ro?'disabled':''} placeholder="Izoh" maxlength="5" onchange="updatePlan('${jEsc(planKey)}','${jEsc(dk)}','note',this.value.toUpperCase(),'${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})"></div>
-                    <div class="field-group"><label>MAVZU</label><input type="text" class="edit-inp" data-plan-nav="topic" value="${hEsc(plans[dk]?.topic||'')}" ${ro?'disabled':''} onchange="updatePlan('${jEsc(planKey)}','${jEsc(dk)}','topic',this.value,'${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})"></div>
-                    <div class="field-group"><label>UYGA VAZIFA</label><input type="text" class="edit-inp" data-plan-nav="homework" value="${hEsc(plans[dk]?.hw||'')}" ${ro?'disabled':''} onchange="updatePlan('${jEsc(planKey)}','${jEsc(dk)}','hw',this.value,'${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})"></div>
+                    <div class="field-group"><label>MAVZU</label><div class="plan-inline-wrap"><textarea rows="1" class="edit-inp plan-inline-input" data-plan-nav="topic" ${ro?'disabled':''} onchange="updatePlan('${jEsc(planKey)}','${jEsc(dk)}','topic',this.value,'${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})">${hEsc(plans[dk]?.topic||'')}</textarea><span class="plan-inline-more-text" role="button" tabindex="0" onclick="event.preventDefault();event.stopPropagation();togglePlanInline(this.parentElement)">...</span></div></div>
+                    <div class="field-group"><label>UYGA VAZIFA</label><div class="plan-inline-wrap"><textarea rows="1" class="edit-inp plan-inline-input" data-plan-nav="homework" ${ro?'disabled':''} onchange="updatePlan('${jEsc(planKey)}','${jEsc(dk)}','hw',this.value,'${jEsc(cls)}','${jEsc(sub)}','${jEsc(activeQuarter)}',${i},${index})">${hEsc(plans[dk]?.hw||'')}</textarea><span class="plan-inline-more-text" role="button" tabindex="0" onclick="event.preventDefault();event.stopPropagation();togglePlanInline(this.parentElement)">...</span></div></div>
                 </div>`;
             });
         });
@@ -11204,6 +11204,40 @@ window.sendParentMessage=async function(){
  const oldY=window.saveY;if(typeof oldY==='function'&&!oldY.__lockModeV3Wrapped){const f=function(k,st,v){let m=String(k).match(/^marks_Annual_(.+?)_(.+)$/);if(m&&read()[m[1]]?.periodCells?.[st]?.[m[2]]?.Annual){alert('Ushbu o‘quvchining yillik natija katagi qulflangan.');return;}return oldY.apply(this,arguments)};f.__lockModeV3Wrapped=true;window.saveY=f;}
  document.addEventListener('DOMContentLoaded',mount);setInterval(mount,1000);
 })();
+</script>
+
+
+<style id="plan-inline-expand-style">
+#plans-modal .plan-inline-wrap{display:block;width:100%;min-width:0;position:relative}
+#plans-modal .plan-inline-input{display:block;width:100%;min-width:0;box-sizing:border-box;height:36px;min-height:36px;max-height:36px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;resize:none;overflow-wrap:normal;word-break:normal}
+#plans-modal .plan-inline-more-text{display:none;position:absolute;right:2px;bottom:3px;z-index:5;padding:0 4px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 25%);color:#2563eb;font-weight:800;cursor:pointer;user-select:none}
+#plans-modal .plan-inline-wrap.has-overflow .plan-inline-more-text{display:block}
+#plans-modal .plan-inline-wrap.is-expanded .plan-inline-input{height:auto;min-height:60px;max-height:none;overflow:visible;white-space:pre-wrap;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
+#plans-modal .plan-inline-wrap.is-expanded .plan-inline-more-text{display:none}
+#plans-modal .plan-inline-input:disabled{opacity:1;pointer-events:none}
+#plans-modal .plan-inline-wrap{pointer-events:auto;touch-action:pan-y}
+</style>
+<script id="plan-inline-expand-script">
+window.togglePlanInline=function(wrap){
+  if(!wrap||!wrap.classList.contains('plan-inline-wrap'))return;
+  const input=wrap.querySelector('.plan-inline-input');if(!input)return;
+  const expanded=wrap.classList.toggle('is-expanded');
+  input.style.height=expanded?Math.max(60,input.scrollHeight)+'px':'36px';
+};
+window.refreshPlanInlineOverflow=function(root){
+  (root||document).querySelectorAll('#plans-modal .plan-inline-wrap').forEach(wrap=>{
+    const input=wrap.querySelector('.plan-inline-input');if(!input||wrap.classList.contains('is-expanded'))return;
+    input.style.height='36px';
+    wrap.classList.toggle('has-overflow',input.scrollWidth>input.clientWidth+2||input.scrollHeight>input.clientHeight+2);
+  });
+};
+document.addEventListener('input',e=>{
+  if(e.target.matches&&e.target.matches('#plans-modal .plan-inline-input'))window.refreshPlanInlineOverflow(e.target.closest('#plans-modal'));
+});
+const planInlineObserver=new MutationObserver(()=>window.refreshPlanInlineOverflow(document));
+planInlineObserver.observe(document.documentElement,{childList:true,subtree:true});
+window.addEventListener('resize',()=>window.refreshPlanInlineOverflow(document));
+setTimeout(()=>window.refreshPlanInlineOverflow(document),300);
 </script>
 
 </body>
