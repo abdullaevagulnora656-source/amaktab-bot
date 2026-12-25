@@ -7227,11 +7227,81 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         document.getElementById('new-class-name').value = '';
         renderClassesAdminList(); window.reloadClassSelects();
     };
+
+    function clearReusedClassData(className) {
+        const cls = String(className || '').trim();
+        if (!cls) return;
+        // Jurnal baholari: marks_<chorak>_<sinf>_<fan> va marks_Annual_<sinf>_<fan>
+        const markKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('marks_') && k.includes('_' + cls + '_')) markKeys.push(k);
+        }
+        markKeys.forEach(k => {
+            localStorage.removeItem(k);
+            if (typeof window.syncToFirebase === 'function') window.syncToFirebase(k, null);
+            if (window.__marksCache) delete window.__marksCache[k];
+        });
+
+        // Sinfga bevosita bog‘langan alohida saqlanmalar.
+        [`student_order_${cls}`, `class_subs_${cls}`, `date_swaps_${cls}`, `weekday_swaps_${cls}`].forEach(k => {
+            localStorage.removeItem(k);
+            if (k.startsWith('class_subs_') && typeof window.syncClassSubsToFirebase === 'function') window.syncClassSubsToFirebase(cls, null);
+            if (k.startsWith('date_swaps_') && typeof window.syncDateSwapsToFirebase === 'function') window.syncDateSwapsToFirebase(cls, null);
+            if (k.startsWith('weekday_swaps_') && typeof window.syncWeekdaySwapsToFirebase === 'function') window.syncWeekdaySwapsToFirebase(cls, null);
+        });
+
+        // Sinf nomi kalit bo‘lgan umumiy obyektlardan faqat shu sinf yozuvini olib tashlash.
+        const objectStores = [
+            ['students_list', 'syncStudentsToFirebase'],
+            ['student_accounts', 'syncStudentAccountsToFirebase'],
+            ['class_teachers', 'syncClassTeachersToFirebase'],
+            ['date_teachers', 'syncDateTeachersToFirebase'],
+            ['lock_settings', 'syncLockSettingsToFirebase'],
+            ['class_shifts', null]
+        ];
+        objectStores.forEach(([storageKey, syncName]) => {
+            let obj = {};
+            try { obj = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch (e) {}
+            if (obj && Object.prototype.hasOwnProperty.call(obj, cls)) {
+                delete obj[cls];
+                try { localStorage.setItem(storageKey, JSON.stringify(obj)); } catch (e) {}
+                if (syncName && typeof window[syncName] === 'function') window[syncName](obj);
+                if (storageKey === 'class_shifts') {
+                    // class_shifts uchun alohida umumiy yozuvchi mavjud bo‘lmasa, lokal nusxani tozalash kifoya.
+                }
+            }
+        });
+
+        // Guruhlar: sinf-fan bo‘yicha alohida localStorage kalitlari va Firebase tuguni.
+        const groupPrefix = `groups_${cls}_`;
+        const groupKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(groupPrefix)) groupKeys.push(k);
+        }
+        groupKeys.forEach(k => localStorage.removeItem(k));
+        if (typeof window.syncGroupsToFirebase === 'function') window.syncGroupsToFirebase(cls, null, null);
+
+        // Alohida chorak/imtihon/yillik ustoz biriktirishlari.
+        try {
+            const a = JSON.parse(localStorage.getItem('term_teacher_assignments') || '{}') || {};
+            let changed = false;
+            Object.keys(a).forEach(k => { if (k.startsWith(cls + '::')) { delete a[k]; changed = true; } });
+            if (changed) {
+                localStorage.setItem('term_teacher_assignments', JSON.stringify(a));
+                if (typeof window.__fbWriter === 'function') window.__fbWriter('term_teacher_assignments/', a);
+            }
+        } catch (e) {}
+    }
+
     window.renameClass = function(idx, newName) {
         newName = newName.trim().toUpperCase();
         const classes = getClassesList();
         if (!newName || classes[idx] === newName) { renderClassesAdminList(); return; }
-        if (classes.includes(newName)) { alert("Bu sinf mavjud!"); renderClassesAdminList(); return; }
+        if (classes.includes(newName)) { alert("Bu sinf mavjud! Avval eski sinfni ro‘yxatdan o‘chiring. Yangi sinf nomi qayta ishlatilganda uning avvalgi baholari va sozlamalari aralashib ketmasligi uchun eski yozuvlar tozalanadi."); renderClassesAdminList(); return; }
+        if (!confirm(`"${newName}" nomli sinf avval ishlatilgan bo‘lsa, uning eski baholari, o‘quvchilari, fanlari, guruhlari va biriktirishlari tozalanadi. "${classes[idx]}" sinfini yangi "${newName}" sifatida davom ettirasizmi?`)) { renderClassesAdminList(); return; }
+        clearReusedClassData(newName);
         classes[idx] = newName;
         saveClassesList(classes);
         renderClassesAdminList(); window.reloadClassSelects();
@@ -11100,36 +11170,38 @@ window.sendParentMessage=async function(){
   function key(c,s,q,g){return [c,s,q,(g==null?'all':g)].join('::')}
   window.renderTermTeacherAssignments=function(){
     const root=$('term-teacher-assignment-list'); if(!root)return;
-    const cls=$('tta-class')?.value||'', sub=$('tta-subject')?.value||'', q=$('tta-term')?.value||'', g=$('tta-group')?.value||'all';
-    const data=store(), k=key(cls,sub,q,g), val=data[k]||'';
+    const cls=$('tta-class')?.value||'', subs=[...($('tta-subject')?.selectedOptions||[])].map(o=>o.value).filter(Boolean), q=$('tta-term')?.value||'', g=$('tta-group')?.value||'all';
+    const data=store(), vals=subs.map(sub=>({sub,val:data[key(cls,sub,q,g)]||''})), val=vals.map(x=>x.val).filter(Boolean).join(', ');
     const emp=employees();
     root.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <b style="font-size:13px">${esc(cls)} · ${esc(sub)} · ${esc($('tta-term')?.selectedOptions[0]?.text||q)} · ${g==='all'?'Barcha guruhlar':'Guruh '+(Number(g)+1)}</b>
-      <select id="tta-teacher" class="gi" style="min-width:220px;height:36px"><option value="">— Ustozni tanlang —</option>${emp.map(e=>{const full=[e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim();return {value:full||e.name||'',label:full||e.name||''}}).filter(x=>x.value).sort((a,b)=>a.label.localeCompare(b.label,'uz')).map(x=>`<option value="${esc(x.value)}">${esc(x.label)}</option>`).join('')}</select>
+      <b style="font-size:13px">${esc(cls)} · ${esc(subs.join(', ')||'Fan tanlanmagan')} · ${esc($('tta-term')?.selectedOptions[0]?.text||q)} · ${g==='all'?'Barcha guruhlar':'Guruh '+(Number(g)+1)}</b>
+      <input id="tta-teacher" class="gi" type="text" value="${esc(val)}" placeholder="Ustoz F.I.Sh yoki xodim tartib raqami" style="min-width:260px;height:36px;text-align:left">
       <button class="tab-btn" style="background:#059669;color:white;border:0" onclick="saveTermTeacherAssignment()">💾 Biriktirish</button>
       <button class="tab-btn" style="background:#64748b;color:white;border:0" onclick="clearTermTeacherAssignment()">Olib tashlash</button>
-    </div><div style="font-size:12px;color:#64748b;margin-top:7px">Hozir biriktirilgan: <b>${esc(val||'—')}</b></div>`;
-    const sel=$('tta-teacher'); if(sel){ const found=emp.find(e=>{const n=[e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim();return String(n||e.name)===String(val)||String(e.name)===String(val)}); if(found)sel.value=String([found.name,found.surname||found.lastName||found.family||found.familiya].filter(Boolean).join(' ').trim()||found.name); }
+    </div><div style="font-size:12px;color:#64748b;margin-top:7px">Tanlangan fanlar bo‘yicha hozir biriktirilgan: <b>${esc(vals.map(x=>x.sub+': '+(x.val||'—')).join(' | ')||'—')}</b></div>`;
   };
   function refreshSubjects(){
     const cls=$('tta-class')?.value||'', ss=$('tta-subject'); if(!ss)return;
-    const arr=subjects(cls); ss.innerHTML='<option value="">— Fan —</option>'+arr.map(x=>`<option value="${esc(x.name||x)}">${esc(x.name||x)}</option>`).join('');
+    const arr=subjects(cls); ss.multiple=true; ss.size=1; ss.style.display='none'; ss.innerHTML=arr.map(x=>`<option value="${esc(x.name||x)}">${esc(x.name||x)}</option>`).join('');
+    let box=$('tta-subject-checks'); if(!box){box=document.createElement('div');box.id='tta-subject-checks';box.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:4px;margin-top:5px';ss.insertAdjacentElement('afterend',box)}
+    box.innerHTML=arr.map((x,i)=>{const v=x.name||x;return `<label style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;padding:4px 6px;border:1px solid #dbe3ee;border-radius:6px;background:#fff"><input type="checkbox" data-subject-index="${i}" style="width:13px;height:13px;margin:0"> ${esc(v)}</label>`}).join('');
+    box.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{const opts=[...ss.options];opts.forEach((o,i)=>o.selected=!!box.querySelector(`[data-subject-index="${i}"]`)?.checked);refreshGroups();window.renderTermTeacherAssignments()}));
     refreshGroups();
   }
   function refreshGroups(){
-    const cls=$('tta-class')?.value||'', sub=$('tta-subject')?.value||'', gs=$('tta-group'); if(!gs)return;
+    const cls=$('tta-class')?.value||'', sub=$('tta-subject')?.selectedOptions?.[0]?.value||'', gs=$('tta-group'); if(!gs)return;
     const arr=groups(cls,sub); gs.innerHTML='<option value="all">Barcha guruhlar</option>'+arr.map((x,i)=>`<option value="${i}">${esc(x.name||('Guruh '+(i+1)))}</option>`).join('');
     window.renderTermTeacherAssignments();
   }
   window.saveTermTeacherAssignment=function(){
-    const c=$('tta-class')?.value,s=$('tta-subject')?.value,q=$('tta-term')?.value,g=$('tta-group')?.value||'all',v=$('tta-teacher')?.value;
-    if(!c||!s||!q||!v)return alert('Sinf, fan, davr va ustozni tanlang.');
-    const e=employees().find(x=>{const n=[x.name,x.surname||x.lastName||x.family||x.familiya].filter(Boolean).join(' ').trim();return String(n||x.name)===String(v)||String(x.name)===String(v)});
-    const o=store();o[key(c,s,q,g)]=e?([e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim()||e.name||v):v;save(o);window.renderTermTeacherAssignments();alert('Ustoz biriktirildi.');
+    const c=$('tta-class')?.value,ss=[...($('tta-subject')?.selectedOptions||[])].map(o=>o.value).filter(Boolean),q=$('tta-term')?.value,g=$('tta-group')?.value||'all',v=$('tta-teacher')?.value;
+    if(!c||!ss.length||!q||!v)return alert('Sinf, kamida bitta fan, davr va ustozni tanlang.');
+    const typed=String(v).trim(); const e=employees().find(x=>{const n=[x.name,x.surname||x.lastName||x.family||x.familiya].filter(Boolean).join(' ').trim();const no=String(x.number||x.id||'').trim();return no===typed.replace(/^#/,'')||String(n||x.name).toLocaleLowerCase('uz')===typed.toLocaleLowerCase('uz')||String(x.name||'').toLocaleLowerCase('uz')===typed.toLocaleLowerCase('uz')});
+    const o=store(), teacher=e?([e.name,e.surname||e.lastName||e.family||e.familiya].filter(Boolean).join(' ').trim()||e.name||typed):typed;ss.forEach(s=>o[key(c,s,q,g)]=teacher);save(o);window.renderTermTeacherAssignments();alert(ss.length+' ta fan uchun ustoz biriktirildi.');
   };
   window.clearTermTeacherAssignment=function(){
-    const c=$('tta-class')?.value,s=$('tta-subject')?.value,q=$('tta-term')?.value,g=$('tta-group')?.value||'all',o=store();
-    delete o[key(c,s,q,g)];save(o);window.renderTermTeacherAssignments();
+    const c=$('tta-class')?.value,ss=[...($('tta-subject')?.selectedOptions||[])].map(o=>o.value).filter(Boolean),q=$('tta-term')?.value,g=$('tta-group')?.value||'all',o=store();
+    ss.forEach(s=>delete o[key(c,s,q,g)]);save(o);window.renderTermTeacherAssignments();
   };
   window.termAssignmentValue=function(c,s,q,g){
     const o=store();return o[key(c,s,q,g)]||o[key(c,s,q,'all')]||'';
@@ -11145,7 +11217,7 @@ window.sendParentMessage=async function(){
       <p style="font-size:12px;color:#475569;margin:0 0 10px">Sinf, fan, chorak/bo‘lim va guruhni tanlab, ustozni ism-familiyasi bilan belgilang. Biriktirish faqat tanlangan chorak yakuni (yoki imtihon/natija/yillik) katagiga ta’sir qiladi; kunlik sanalardagi kataklarga tatbiq etilmaydi.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">
        <label style="font-size:12px;font-weight:700">Sinf<select id="tta-class" class="gi" style="width:100%;height:36px"></select></label>
-       <label style="font-size:12px;font-weight:700">Fan<select id="tta-subject" class="gi" style="width:100%;height:36px"></select></label>
+       <label style="font-size:12px;font-weight:700">Fanlar <small style="font-weight:500;color:#64748b">(belgilash uchun ✓ bosing)</small><select id="tta-subject" class="gi" multiple style="display:none"></select></label>
        <label style="font-size:12px;font-weight:700">Bo‘lim<select id="tta-term" class="gi" style="width:100%;height:36px"></select></label>
        <label style="font-size:12px;font-weight:700">Guruh<select id="tta-group" class="gi" style="width:100%;height:36px"></select></label>
       </div><div id="term-teacher-assignment-list" style="margin-top:10px;background:white;border:1px solid #dbeafe;border-radius:8px;padding:10px"></div>`;
@@ -11210,21 +11282,22 @@ window.sendParentMessage=async function(){
  function fill(el,arr,placeholder,old){if(!el)return;el.innerHTML='';if(placeholder&&!el.multiple)el.add(new Option(placeholder,''));arr.forEach(x=>el.add(new Option(x.name||x.label||x.value,x.id||x.value)));if(old){if(el.multiple){Array.from(el.options).forEach(o=>o.selected=old.includes(o.value))}else if(Array.from(el.options).some(o=>o.value===old))el.value=old;}}
  function selectedSubjects(){const c=$('lm3-class')?.value||'',all=subjectList(c);if($('lm3-all-subjects')?.checked)return all;return Array.from($('lm3-subject')?.selectedOptions||[]).map(o=>o.value).filter(Boolean)}
  function refreshSubjects(){let c=$('lm3-class').value;fill($('lm3-subject'),subjectList(c).map(x=>({value:x,label:x})),null);$('lm3-all-subjects').checked=true;$('lm3-subject').disabled=false;refreshStudents();}
- function refreshStudents(){let c=$('lm3-class').value,old=$('lm3-student').value;fill($('lm3-student'),studentList(c).map(x=>({value:x.key,label:x.name})),'O‘quvchini tanlang',old);status();}
+ function refreshStudents(){let c=$('lm3-class').value,old=$('lm3-student').value;fill($('lm3-student'),studentList(c).map(x=>({value:x.key,label:x.name})),'O‘quvchini tanlang',old);refreshLockGroups();status();}
+ function refreshLockGroups(){let c=$('lm3-class')?.value||'',ss=selectedSubjects(),g=$('lm3-group');if(!g)return;let old=g.value;g.innerHTML='<option value="-1">Barcha guruhlar</option>';if(ss.length===1){try{const a=JSON.parse(localStorage.getItem('groups_'+c+'_'+ss[0])||'[]');(Array.isArray(a)?a:[]).forEach((x,i)=>g.add(new Option(x.name||('Guruh '+(i+1)),String(i))));}catch(e){}}if([...g.options].some(o=>o.value===old))g.value=old;}
  function modeChanged(){const mode=$('lm3-mode').value;$('lm3-date-fields').style.display=mode==='date'?'grid':'none';$('lm3-period-fields').style.display=mode==='date'?'none':'grid';status();}
- function isLocked(c,s,st,mode,period){const d=read()[c]||{};if(mode==='quarter')return !!d.cells?.[st]?.[s]?.[period]?.__quarter;if(mode==='date')return false;return !!d.periodCells?.[st]?.[s]?.[period];}
+ function isLocked(c,s,st,mode,period){const d=read()[c]||{};if(mode==='quarter'){const gi=$('lm3-group')?.value||'-1',b=d.cells?.[st]?.[s]?.[period]||{};return gi==='-1'?!!b.__quarter:!!b.__quarterGroups?.[gi];}if(mode==='date')return false;return !!d.periodCells?.[st]?.[s]?.[period];}
  function status(){let c=$('lm3-class')?.value,ss=selectedSubjects(),st=$('lm3-student')?.value,mode=$('lm3-mode')?.value,p=mode==='quarter'?$('lm3-quarter')?.value:$('lm3-period')?.value;let el=$('lm3-status');if(!el)return;if(!c||!ss.length||!st||(mode!=='date'&&!p)){el.textContent='Sinf, fan(lar), o‘quvchi va kerakli ustunni tanlang.';return;}if(mode==='date'){el.textContent='Tanlangan '+ss.length+' ta fan bo‘yicha sanagacha bo‘lgan dars kataklari qulflanadi.';return;}let count=ss.filter(s=>isLocked(c,s,st,mode,p)).length;el.textContent=count===ss.length?'🔒 Tanlangan fan(lar)dagi ushbu ustun(lar) qulflangan.':count?`🔒 ${count} ta fan qulflangan, ${ss.length-count} ta fan ochiq.`:'🔓 Tanlangan fan(lar)dagi ustun(lar) ochiq.';}
- function mount(){let root=$('settings-body');if(!root||$('lock-mode-v3'))return;let panel=document.createElement('section');panel.id='lock-mode-v3';panel.innerHTML=`<h3 style="margin:0 0 6px;color:#1e40af">🔐 Shu bo‘limda fan va yakuniy baho kataklarini qulflash</h3><p style="font-size:12px;color:#64748b;margin:0 0 10px">Barcha fanlarni birgalikda yoki faqat tanlangan fanlarni qulflash mumkin. Sana bo‘yicha qulflashda sana tanlanadi; choraklik, imtihon, natija yoki yillikda tanlangan o‘quvchining baho katagi qulflanadi.</p><div class="lm-grid"><label>Sinf<select id="lm3-class"></select></label><label style="grid-column:span 2">Fanlar <span style="display:flex;align-items:center;gap:6px;margin-top:5px"><input id="lm3-all-subjects" type="checkbox" checked style="width:17px;height:17px;margin:0"> <span>Barcha fanlarni tanlash</span></span><select id="lm3-subject" multiple size="5" style="height:auto;min-height:110px" title="Bir nechta fan tanlash uchun Ctrl tugmasini bosib tanlang"></select><small style="display:block;color:#64748b;font-size:11px">Bir nechta fan tanlash: telefonda fanlarni ketma-ket belgilang; kompyuterda Ctrl tugmasini bosib tanlang.</small></label><label>O‘quvchi<select id="lm3-student"></select></label><label>Qulflash turi<select id="lm3-mode"><option value="date">Dars sanalari</option><option value="quarter">Choraklik baho katagi</option><option value="period">Imtihon / Natija / Yillik</option></select></label></div><div id="lm3-date-fields" class="lm-grid" style="margin-top:9px"><label>Chorak<select id="lm3-date-quarter"></select></label><label>Qaysi sanagacha<input id="lm3-until" type="date"></label></div><div id="lm3-period-fields" class="lm-grid" style="display:none;margin-top:9px"><label>Chorak<select id="lm3-quarter"></select></label><label>Baholash ustuni<select id="lm3-period"><option value="Imtihon">Imtihon</option><option value="Natija">Natija</option><option value="Annual">Yillik</option></select></label></div><div id="lm3-status" style="font-size:12px;font-weight:700;margin-top:9px;color:#334155">Tanlovni belgilang.</div><div class="lm-actions"><button type="button" style="background:#dc2626" id="lm3-lock">🔒 Qulflash</button><button type="button" style="background:#16a34a" id="lm3-unlock">🔓 Qulfni ochish</button></div>`;
+ function mount(){let root=$('settings-body');if(!root||$('lock-mode-v3'))return;let panel=document.createElement('section');panel.id='lock-mode-v3';panel.innerHTML=`<h3 style="margin:0 0 6px;color:#1e40af">🔐 Shu bo‘limda fan va yakuniy baho kataklarini qulflash</h3><p style="font-size:12px;color:#64748b;margin:0 0 10px">Barcha fanlarni birgalikda yoki faqat tanlangan fanlarni qulflash mumkin. Sana bo‘yicha qulflashda sana tanlanadi; choraklik, imtihon, natija yoki yillikda tanlangan o‘quvchining baho katagi qulflanadi.</p><div class="lm-grid"><label>Sinf<select id="lm3-class"></select></label><label style="grid-column:span 2">Fanlar <span style="display:flex;align-items:center;gap:6px;margin-top:5px"><input id="lm3-all-subjects" type="checkbox" checked style="width:17px;height:17px;margin:0"> <span>Barcha fanlarni tanlash</span></span><select id="lm3-subject" multiple size="5" style="height:auto;min-height:110px" title="Bir nechta fan tanlash uchun Ctrl tugmasini bosib tanlang"></select><small style="display:block;color:#64748b;font-size:11px">Bir nechta fan tanlash: telefonda fanlarni ketma-ket belgilang; kompyuterda Ctrl tugmasini bosib tanlang.</small></label><label>O‘quvchi<select id="lm3-student"></select></label><label>Guruh<select id="lm3-group"><option value="-1">Barcha guruhlar</option></select></label><label>Qulflash turi<select id="lm3-mode"><option value="date">Dars sanalari</option><option value="quarter">Choraklik baho katagi</option><option value="period">Imtihon / Natija / Yillik</option></select></label></div><div id="lm3-date-fields" class="lm-grid" style="margin-top:9px"><label>Chorak<select id="lm3-date-quarter"></select></label><label>Qaysi sanagacha<input id="lm3-until" type="date"></label></div><div id="lm3-period-fields" class="lm-grid" style="display:none;margin-top:9px"><label>Chorak<select id="lm3-quarter"></select></label><label>Baholash ustuni<select id="lm3-period"><option value="Imtihon">Imtihon</option><option value="Natija">Natija</option><option value="Annual">Yillik</option></select></label></div><div id="lm3-status" style="font-size:12px;font-weight:700;margin-top:9px;color:#334155">Tanlovni belgilang.</div><div class="lm-actions"><button type="button" style="background:#dc2626" id="lm3-lock">🔒 Qulflash</button><button type="button" style="background:#16a34a" id="lm3-unlock">🔓 Qulfni ochish</button></div>`;
  let anchor=Array.from(root.querySelectorAll('h3')).find(h=>h.textContent.includes('Qulflash va o‘rinbosar ustozlar')||h.textContent.includes("Qulflash va o'rinbosar ustozlar"));let host=anchor?.parentElement;if(host){panel.style.margin='12px 0 0';host.appendChild(panel);}else root.appendChild(panel);
  fill($('lm3-class'),classList().map(x=>({value:x,label:x})),'Sinf tanlang');fill($('lm3-date-quarter'),quarters().map(q=>({value:q.id,label:q.name})),'Chorak tanlang');fill($('lm3-quarter'),quarters().map(q=>({value:q.id,label:q.name})),'Chorak tanlang');
- $('lm3-class').addEventListener('change',refreshSubjects);$('lm3-all-subjects').addEventListener('change',()=>{const sel=$('lm3-subject');sel.disabled=false;if($('lm3-all-subjects').checked){Array.from(sel.options).forEach(o=>o.selected=false);}else{Array.from(sel.options).forEach(o=>o.selected=false);}status()});$('lm3-subject').addEventListener('change',status);$('lm3-student').addEventListener('change',status);$('lm3-mode').addEventListener('change',modeChanged);['lm3-quarter','lm3-period','lm3-date-quarter','lm3-until'].forEach(id=>$(id).addEventListener('change',status));
+ $('lm3-class').addEventListener('change',refreshSubjects);$('lm3-all-subjects').addEventListener('change',()=>{const sel=$('lm3-subject');sel.disabled=false;if($('lm3-all-subjects').checked){Array.from(sel.options).forEach(o=>o.selected=false);}else{Array.from(sel.options).forEach(o=>o.selected=false);}status()});$('lm3-subject').addEventListener('change',()=>{refreshLockGroups();status()});$('lm3-group').addEventListener('change',status);$('lm3-student').addEventListener('change',status);$('lm3-mode').addEventListener('change',modeChanged);['lm3-quarter','lm3-period','lm3-date-quarter','lm3-until'].forEach(id=>$(id).addEventListener('change',status));
  $('lm3-lock').addEventListener('click',()=>change(true));$('lm3-unlock').addEventListener('click',()=>change(false));refreshSubjects();modeChanged();
  }
  function change(on){let c=$('lm3-class').value,ss=selectedSubjects(),st=$('lm3-student').value,mode=$('lm3-mode').value;if(!c||!ss.length||!st)return alert('Sinf, kamida bitta fan va o‘quvchini tanlang.');let all=read();all[c]=all[c]||{};
  if(mode==='date'){let q=$('lm3-date-quarter').value,until=$('lm3-until').value;if(!q||!until)return alert('Chorak va sanani tanlang.');let count=0;ss.forEach(s=>{let ds=[];try{ds=generateDates(c,s,q,-1)||[]}catch(e){};all[c].dates=all[c].dates||{};all[c].dates[s]=all[c].dates[s]||{};all[c].dates[s][q]=all[c].dates[s][q]||{};ds.forEach((d,i)=>{if(d.iso&&d.iso<=until){if(on)all[c].dates[s][q][i]=true;else delete all[c].dates[s][q][i];count++}})});all.__ts=Date.now();write(all);if(typeof loadLockDatesList==='function')try{loadLockDatesList()}catch(e){};if(typeof render==='function')render();$('lm3-status').textContent=(on?'🔒 ':'🔓 ')+count+' ta dars sanasi yangilandi ('+ss.length+' ta fan).';return;}
- let period=mode==='quarter'?$('lm3-quarter').value:$('lm3-period').value;if(!period)return alert('Chorak yoki baholash ustunini tanlang.');ss.forEach(s=>{if(mode==='quarter'){all[c].cells=all[c].cells||{};all[c].cells[st]=all[c].cells[st]||{};all[c].cells[st][s]=all[c].cells[st][s]||{};all[c].cells[st][s][period]=all[c].cells[st][s][period]||{};if(on)all[c].cells[st][s][period].__quarter=true;else delete all[c].cells[st][s][period].__quarter;}else{all[c].periodCells=all[c].periodCells||{};all[c].periodCells[st]=all[c].periodCells[st]||{};all[c].periodCells[st][s]=all[c].periodCells[st][s]||{};if(on)all[c].periodCells[st][s][period]=true;else delete all[c].periodCells[st][s][period];}});
+ let period=mode==='quarter'?$('lm3-quarter').value:$('lm3-period').value,gi=$('lm3-group')?.value||'-1';if(!period)return alert('Chorak yoki baholash ustunini tanlang.');ss.forEach(s=>{if(mode==='quarter'){all[c].cells=all[c].cells||{};all[c].cells[st]=all[c].cells[st]||{};all[c].cells[st][s]=all[c].cells[st][s]||{};all[c].cells[st][s][period]=all[c].cells[st][s][period]||{};if(gi==='-1'){if(on)all[c].cells[st][s][period].__quarter=true;else delete all[c].cells[st][s][period].__quarter;}else{all[c].cells[st][s][period].__quarterGroups=all[c].cells[st][s][period].__quarterGroups||{};if(on)all[c].cells[st][s][period].__quarterGroups[gi]=true;else delete all[c].cells[st][s][period].__quarterGroups[gi];}}else{all[c].periodCells=all[c].periodCells||{};all[c].periodCells[st]=all[c].periodCells[st]||{};all[c].periodCells[st][s]=all[c].periodCells[st][s]||{};if(on)all[c].periodCells[st][s][period]=true;else delete all[c].periodCells[st][s][period];}});
  all.__ts=Date.now();write(all);status();if(typeof render==='function')render();$('lm3-status').textContent=(on?'🔒 Qulflandi: ':'🔓 Qulf ochildi: ')+ss.length+' ta fan.';}
- const oldMQ=window.saveMQ;if(typeof oldMQ==='function'&&!oldMQ.__lockModeV3Wrapped){const f=function(q,c,s,st,v,g){if(read()[c]?.cells?.[st]?.[s]?.[q]?.__quarter){alert('Ushbu o‘quvchining choraklik baho katagi qulflangan.');return;}return oldMQ.apply(this,arguments)};f.__lockModeV3Wrapped=true;window.saveMQ=f;}
+ const oldMQ=window.saveMQ;if(typeof oldMQ==='function'&&!oldMQ.__lockModeV3Wrapped){const f=function(q,c,s,st,v,g){const b=read()[c]?.cells?.[st]?.[s]?.[q]||{};const gi=Number(g);if(b.__quarter||(Number.isFinite(gi)&&gi>=0&&b.__quarterGroups?.[String(gi)])){alert('Ushbu o‘quvchining choraklik baho katagi qulflangan.');return;}return oldMQ.apply(this,arguments)};f.__lockModeV3Wrapped=true;window.saveMQ=f;}
  const oldExtra=window.saveExtra;if(typeof oldExtra==='function'&&!oldExtra.__lockModeV3Wrapped){const f=function(c,s,t,st,v){if(read()[c]?.periodCells?.[st]?.[s]?.[t]){alert('Ushbu o‘quvchining '+t+' katagi qulflangan.');return;}return oldExtra.apply(this,arguments)};f.__lockModeV3Wrapped=true;window.saveExtra=f;}
  const oldY=window.saveY;if(typeof oldY==='function'&&!oldY.__lockModeV3Wrapped){const f=function(k,st,v){let m=String(k).match(/^marks_Annual_(.+?)_(.+)$/);if(m&&read()[m[1]]?.periodCells?.[st]?.[m[2]]?.Annual){alert('Ushbu o‘quvchining yillik natija katagi qulflangan.');return;}return oldY.apply(this,arguments)};f.__lockModeV3Wrapped=true;window.saveY=f;}
  document.addEventListener('DOMContentLoaded',mount);setInterval(mount,1000);
@@ -12142,11 +12215,11 @@ td.journal-locked-cell .grade-value-chip {
  function isLocked(c,s,st,t){const x=data()[c]?.cells?.[st]?.[s]?.[t];return finalTerm(t)?!!x?.__final:!!x?.__quarter}
  function setLocked(c,s,st,t,on){const a=data();a[c]??={};a[c].cells??={};a[c].cells[st]??={};a[c].cells[st][s]??={};a[c].cells[st][s][t]??={};const x=a[c].cells[st][s][t],prop=finalTerm(t)?'__final':'__quarter';if(on)x[prop]=true;else delete x[prop];if(!x.__final&&!x.__quarter)delete a[c].cells[st][s][t];write('lock_settings',a);try{if(typeof syncLockSettingsToFirebase==='function')syncLockSettingsToFirebase(a)}catch(e){}}
  function setOptions(el,arr,placeholder){if(!el)return;el.innerHTML='';el.add(new Option(placeholder,''));arr.forEach(x=>el.add(new Option(x.label,x.value)))}
- function refreshSubjects(){const c=$('itl3-class').value;setOptions($('itl3-subject'),subjects(c).map(x=>({label:x,value:x})),'Fanni tanlang');refreshStudents()}
+ function refreshSubjects(){const c=$('itl3-class').value,el=$('itl3-subject');if(el){const arr=subjects(c);el.multiple=true;el.style.display='none';el.innerHTML=arr.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');let box=$('itl3-subject-checks');if(!box){box=document.createElement('div');box.id='itl3-subject-checks';box.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:4px;margin-top:5px';el.insertAdjacentElement('afterend',box)}box.innerHTML=arr.map((x,i)=>`<label style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;padding:4px 6px;border:1px solid #dbe3ee;border-radius:6px;background:#fff"><input type="checkbox" data-subject-index="${i}" style="width:13px;height:13px;margin:0"> ${esc(x)}</label>`).join('');box.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{[...el.options].forEach((o,i)=>o.selected=!!box.querySelector(`[data-subject-index="${i}"]`)?.checked);status()}))}refreshStudents()}
  function refreshStudents(){const c=$('itl3-class').value;setOptions($('itl3-student'),students(c).map(x=>({label:x.name,value:x.key})),'O‘quvchini tanlang');status()}
- function status(){const c=$('itl3-class')?.value,s=$('itl3-subject')?.value,st=$('itl3-student')?.value,t=$('itl3-term')?.value,b=$('itl3-status'),btn=$('itl3-toggle');if(!b||!btn)return;const valid=c&&s&&st&&t,yes=valid&&isLocked(c,s,st,t);b.textContent=!valid?'Sinf, fan, o‘quvchi va baho ustunini tanlang.':yes?'🔒 Tanlangan o‘quvchining faqat shu baho ustuni qulflangan.':'🔓 Tanlangan baho ustuni ochiq.';btn.disabled=!valid;btn.textContent=yes?'Qulfni ochish':'Qulflash'}
- window.toggleIndividualTermLockV3=()=>{const c=$('itl3-class').value,s=$('itl3-subject').value,st=$('itl3-student').value,t=$('itl3-term').value;if(!c||!s||!st||!t)return;const on=!isLocked(c,s,st,t);setLocked(c,s,st,t,on);status();applyVisualLocks();alert(on?'Faqat tanlangan o‘quvchining tanlangan baho ustuni qulflandi.':'Tanlangan baho ustunining qulfi ochildi.')};
- function mount(){const body=$('settings-body');if(!body||$('individual-term-lock-panel-v3'))return;const p=document.createElement('section');p.id='individual-term-lock-panel-v3';p.innerHTML='<h3 style="margin:0 0 7px;color:#1e40af">🔐 O‘quvchi baho ustunini alohida qulflash</h3><p style="font-size:12px;color:#475569;margin:0 0 10px">Sana tanlanmaydi. Kerakli chorak, imtihon, yakuniy natija yoki yillik ustun tanlanadi va faqat belgilangan o‘quvchi uchun qulflanadi.</p><div class="itl3-grid"><label>Sinf<select id="itl3-class" class="gi"></select></label><label>Fan<select id="itl3-subject" class="gi"></select></label><label>O‘quvchi<select id="itl3-student" class="gi"></select></label><label>Baho ustuni<select id="itl3-term" class="gi"></select></label></div><div id="itl3-status" style="font-size:13px;font-weight:700;margin-top:10px"></div><button id="itl3-toggle" type="button" class="tab-btn" style="background:#2563eb;color:white;border:0;margin-top:10px" onclick="toggleIndividualTermLockV3()" disabled>Qulflash</button>';
+ function status(){const c=$('itl3-class')?.value,ss=[...($('itl3-subject')?.selectedOptions||[])].map(o=>o.value).filter(Boolean),st=$('itl3-student')?.value,t=$('itl3-term')?.value,b=$('itl3-status'),btn=$('itl3-toggle');if(!b||!btn)return;const valid=c&&ss.length&&st&&t,yes=valid&&ss.every(s=>isLocked(c,s,st,t));b.textContent=!valid?'Sinf, bir yoki bir nechta fan, o‘quvchi va baho ustunini tanlang.':yes?'🔒 Tanlangan fanlarning barchasida ushbu o‘quvchi katagi qulflangan.':'🔓 Tanlangan fanlardan kamida bittasining katagi ochiq.';btn.disabled=!valid;btn.textContent=yes?'Qulfni ochish':'Qulflash'}
+ window.toggleIndividualTermLockV3=()=>{const c=$('itl3-class').value,ss=[...($('itl3-subject')?.selectedOptions||[])].map(o=>o.value).filter(Boolean),st=$('itl3-student').value,t=$('itl3-term').value;if(!c||!ss.length||!st||!t)return;const on=!ss.every(s=>isLocked(c,s,st,t));ss.forEach(s=>setLocked(c,s,st,t,on));status();applyVisualLocks();alert(on?ss.length+' ta fan bo‘yicha tanlangan o‘quvchi katagi qulflandi.':ss.length+' ta fan bo‘yicha tanlangan o‘quvchi katagining qulfi ochildi.')};
+ function mount(){const body=$('settings-body');if(!body||$('individual-term-lock-panel-v3'))return;const p=document.createElement('section');p.id='individual-term-lock-panel-v3';p.innerHTML='<h3 style="margin:0 0 7px;color:#1e40af">🔐 O‘quvchi baho ustunini alohida qulflash</h3><p style="font-size:12px;color:#475569;margin:0 0 10px">Sana tanlanmaydi. Kerakli chorak, imtihon, yakuniy natija yoki yillik ustun tanlanadi va faqat belgilangan o‘quvchi uchun qulflanadi.</p><div class="itl3-grid"><label>Sinf<select id="itl3-class" class="gi"></select></label><label>Fanlar <small style="font-weight:500;color:#64748b">(kichik katakchalarni ✓ belgilang)</small><select id="itl3-subject" class="gi" multiple style="display:none"></select></label><label>O‘quvchi<select id="itl3-student" class="gi"></select></label><label>Baho ustuni<select id="itl3-term" class="gi"></select></label></div><div id="itl3-status" style="font-size:13px;font-weight:700;margin-top:10px"></div><button id="itl3-toggle" type="button" class="tab-btn" style="background:#2563eb;color:white;border:0;margin-top:10px" onclick="toggleIndividualTermLockV3()" disabled>Qulflash</button>';
  body.insertBefore(p,body.firstChild);setOptions($('itl3-class'),classes().map(x=>({label:x,value:x})),'Sinfni tanlang');setOptions($('itl3-term'),terms().map(x=>({label:x.name,value:x.id})),'Chorak yoki natija ustunini tanlang');$('itl3-class').addEventListener('change',refreshSubjects);$('itl3-subject').addEventListener('change',status);$('itl3-student').addEventListener('change',status);$('itl3-term').addEventListener('change',status);refreshSubjects()}
  function applyVisualLocks(){document.querySelectorAll('input.gi[data-k][onchange]').forEach(el=>{const code=el.getAttribute('onchange')||'',st=el.dataset.k;let c='',s='',t='';let m=code.match(/saveMQ\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,/);if(m){t=m[1];c=m[2];s=m[3]}m=code.match(/saveExtra\(['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,/);if(m){c=m[1];s=m[2];t=m[3]}m=code.match(/saveY\(['"]marks_Annual_([^'"]+?)_([^'"]+)['"]/);if(m){c=m[1];s=m[2];t='Annual'}if(!c||!s||!t||!st)return;const locked=isLocked(c,s,st,t);if(locked){el.disabled=true;el.classList.add('locked');el.closest('td')?.classList.add('journal-locked-cell');el.title='Bu o‘quvchining tanlangan baho ustuni qulflangan'}else if(el.dataset.individualLockV3==='1'){el.disabled=false;el.classList.remove('locked');el.closest('td')?.classList.remove('journal-locked-cell');el.removeAttribute('title')}el.dataset.individualLockV3='1'})}
  const mq=window.saveMQ;if(typeof mq==='function'&&!mq.__indLockV3){const f=function(q,c,s,st){if(isLocked(c,s,st,q)){alert('Bu o‘quvchining tanlangan chorak bahosi qulflangan.');return}return mq.apply(this,arguments)};f.__indLockV3=true;window.saveMQ=f}
