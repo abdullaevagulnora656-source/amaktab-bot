@@ -1457,8 +1457,9 @@
                             <label style="display:block;font-size:11px;font-weight:700;margin:2px 0 5px;">Qulflanadigan fanlar (1 ta, 2 ta, 3 ta yoki undan ko‘pini belgilang):</label>
                             <div id="lock-cell-subject-picker" class="lock-subject-picker" style="border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:8px;margin-bottom:7px;"></div><select id="lock-cell-subjects" multiple style="display:none"></select>
                             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                                <label style="font-size:11px;font-weight:700;">Qaysi sanagacha:</label>
-                                <input type="date" id="lock-cell-until-date" class="gi" style="height:32px;width:145px;">
+                                <select id="lock-cell-date-mode" class="gi" style="height:32px;width:150px;" onchange="toggleLockDateFields('cell')"><option value="until">Qaysi sanagacha</option><option value="range">Sanadan — sanagacha</option></select>
+                                <input type="date" id="lock-cell-from-date" class="gi" style="height:32px;width:145px;display:none;" title="Boshlanish sanasi">
+                                <input type="date" id="lock-cell-until-date" class="gi" style="height:32px;width:145px;" title="Oxirgi sana">
                                 <button type="button" class="tab-btn" style="background:#ef4444;color:white;border:none;padding:6px 9px;" onclick="applyStudentCellLocksUntil()">🔒 Qulflash</button>
                                 <button type="button" class="tab-btn" style="background:#16a34a;color:white;border:none;padding:6px 9px;" onclick="unlockStudentCellLocksUntil()">🔓 Ochish</button>
                             </div>
@@ -1472,8 +1473,9 @@
                             <label style="display:block;font-size:11px;font-weight:700;margin:2px 0 5px;">Qulflanadigan fanlar (1 ta, 2 ta, 3 ta, 4 ta yoki undan ko‘pini belgilang):</label>
                             <div id="lock-date-subject-picker" class="lock-subject-picker" style="border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:8px;margin-bottom:7px;"></div><select id="lock-date-subjects" multiple style="display:none"></select>
                             <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:4px 0 10px;">
-                                <label style="font-size:12px;font-weight:700;">Qaysi sanagacha:</label>
-                                <input type="date" id="lock-until-date" class="gi" style="height:34px;width:150px;">
+                                <select id="lock-date-mode" class="gi" style="height:34px;width:160px;" onchange="toggleLockDateFields('date')"><option value="until">Qaysi sanagacha</option><option value="range">Sanadan — sanagacha</option></select>
+                                <input type="date" id="lock-from-date" class="gi" style="height:34px;width:150px;display:none;" title="Boshlanish sanasi">
+                                <input type="date" id="lock-until-date" class="gi" style="height:34px;width:150px;" title="Oxirgi sana">
                                 <button type="button" class="tab-btn" style="background:#ef4444;color:white;border:none;padding:7px 11px;" onclick="applyLockUntilDate()">🔒 Qulflash</button>
                                 <button type="button" class="tab-btn" style="background:#16a34a;color:white;border:none;padding:7px 11px;" onclick="unlockLockUntilDate()">🔓 Ochish</button>
                             </div>
@@ -7797,6 +7799,21 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         all.__ts = Date.now(); lsSet('lock_settings', all);
         window.syncLockSettingsToFirebase(all); loadLockCellsList(); render(); showSaved();
     };
+    window.toggleLockDateFields = function(kind) {
+        const mode = document.getElementById(kind === 'cell' ? 'lock-cell-date-mode' : 'lock-date-mode')?.value;
+        const from = document.getElementById(kind === 'cell' ? 'lock-cell-from-date' : 'lock-from-date');
+        if (from) from.style.display = mode === 'range' ? '' : 'none';
+    };
+    function lockDateMatches(d, kind) {
+        if (!d || !d.iso) return false;
+        const mode = document.getElementById(kind === 'cell' ? 'lock-cell-date-mode' : 'lock-date-mode')?.value || 'until';
+        const until = document.getElementById(kind === 'cell' ? 'lock-cell-until-date' : 'lock-until-date')?.value || '';
+        const from = document.getElementById(kind === 'cell' ? 'lock-cell-from-date' : 'lock-from-date')?.value || '';
+        if (!until) return false;
+        if (mode === 'range') return !!from && from <= until && d.iso >= from && d.iso <= until;
+        return d.iso <= until;
+    }
+
     window.applyStudentCellLocksUntil = function() {
         const cls = document.getElementById('lock-class-select')?.value;
         const q = document.getElementById('lock-cell-q-select')?.value;
@@ -7804,14 +7821,16 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         const studentKey = document.getElementById('lock-cell-student-select')?.value || '__all';
         const gi = Number(document.getElementById('lock-cell-group-select')?.value ?? -1);
         const subjects = getSelectedLockSubjects('lock-cell-subjects');
-        if (!cls || !q || !until || !subjects.length) return alert('Chorak, fan(lar) va oxirgi sanani tanlang.');
+        const mode = document.getElementById('lock-cell-date-mode')?.value || 'until';
+        const from = document.getElementById('lock-cell-from-date')?.value || '';
+        if (!cls || !q || !until || !subjects.length || (mode === 'range' && (!from || from > until))) return alert('Sinf, chorak, fan(lar) va to‘g‘ri sanalar oralig‘ini tanlang.');
         const all = lsGet('lock_settings', {}) || {};
         if (!all[cls]) all[cls] = {};
         if (!all[cls].cells) all[cls].cells = {};
         const students = getSortedStudentEntries(cls, true).filter(st => studentKey === '__all' || st.key === studentKey);
         let count = 0;
         subjects.forEach(sub => generateDates(cls, sub, q, gi).forEach((d, idx) => {
-            if (!d.iso || d.iso > until) return;
+            if (!lockDateMatches(d, 'cell')) return;
             students.forEach(st => {
                 if (!all[cls].cells[st.key]) all[cls].cells[st.key] = {};
                 if (!all[cls].cells[st.key][sub]) all[cls].cells[st.key][sub] = {};
@@ -7828,7 +7847,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         all.__ts = Date.now(); lsSet('lock_settings', all);
         if (typeof window.syncLockSettingsToFirebase === 'function') window.syncLockSettingsToFirebase(all);
         const status = document.getElementById('lock-cell-until-status');
-        if (status) status.textContent = `✅ ${subjects.length} ta tanlangan fan (${subjects.join(', ')}) bo‘yicha ${count} ta o‘quvchi katagi ${until} gacha qulflandi.`;
+        if (status) status.textContent = `✅ ${subjects.length} ta tanlangan fan (${subjects.join(', ')}) bo‘yicha ${count} ta o‘quvchi katagi ${mode === 'range' ? from + ' dan ' + until + ' gacha' : until + ' gacha'} qulflandi.`;
         loadLockCellsList(); render(); showSaved();
     };
     window.unlockStudentCellLocksUntil = function() {
@@ -7838,12 +7857,14 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         const studentKey = document.getElementById('lock-cell-student-select')?.value || '__all';
         const gi = Number(document.getElementById('lock-cell-group-select')?.value ?? -1);
         const subjects = getSelectedLockSubjects('lock-cell-subjects');
-        if (!cls || !q || !until || !subjects.length) return alert('Chorak, fan(lar) va oxirgi sanani tanlang.');
+        const mode = document.getElementById('lock-cell-date-mode')?.value || 'until';
+        const from = document.getElementById('lock-cell-from-date')?.value || '';
+        if (!cls || !q || !until || !subjects.length || (mode === 'range' && (!from || from > until))) return alert('Sinf, chorak, fan(lar) va to‘g‘ri sanalar oralig‘ini tanlang.');
         const all = lsGet('lock_settings', {}) || {};
         const students = getSortedStudentEntries(cls, true).filter(st => studentKey === '__all' || st.key === studentKey);
         let count = 0;
         subjects.forEach(sub => generateDates(cls, sub, q, gi).forEach((d, idx) => {
-            if (!d.iso || d.iso > until) return;
+            if (!lockDateMatches(d, 'cell')) return;
             students.forEach(st => {
                 const b = all[cls]?.cells?.[st.key]?.[sub]?.[q];
                 if (!b) return;
@@ -7859,7 +7880,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         all.__ts = Date.now(); lsSet('lock_settings', all);
         if (typeof window.syncLockSettingsToFirebase === 'function') window.syncLockSettingsToFirebase(all);
         const status = document.getElementById('lock-cell-until-status');
-        if (status) status.textContent = `🔓 ${subjects.length} ta tanlangan fan (${subjects.join(', ')}) bo‘yicha ${count} ta o‘quvchi katagi ${until} gacha ochildi.`;
+        if (status) status.textContent = `🔓 ${subjects.length} ta tanlangan fan (${subjects.join(', ')}) bo‘yicha ${count} ta o‘quvchi katagi ${mode === 'range' ? from + ' dan ' + until + ' gacha' : until + ' gacha'} ochildi.`;
         loadLockCellsList(); render(); showSaved();
     };
     window.applyLockUntilDate = function() {
@@ -7868,7 +7889,9 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         const until = document.getElementById('lock-until-date')?.value;
         const gi = Number(document.getElementById('lock-date-group-select')?.value ?? -1);
         const subjects = getSelectedLockSubjects('lock-date-subjects');
-        if (!cls || !q || !until || !subjects.length) return alert('Sinf, chorak, fan(lar) va oxirgi sanani tanlang.');
+        const mode = document.getElementById('lock-date-mode')?.value || 'until';
+        const from = document.getElementById('lock-from-date')?.value || '';
+        if (!cls || !q || !until || !subjects.length || (mode === 'range' && (!from || from > until))) return alert('Sinf, chorak, fan(lar) va to‘g‘ri sanalar oralig‘ini tanlang.');
         const all = lsGet('lock_settings', {}) || {};
         if (!all[cls]) all[cls] = {};
         if (!all[cls].dates) all[cls].dates = {};
@@ -7879,7 +7902,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             if (!all[cls].dates[sub][q]) all[cls].dates[sub][q] = {};
             const b = all[cls].dates[sub][q];
             dates.forEach((d, idx) => {
-                if (!d.iso || d.iso > until) return;
+                if (!lockDateMatches(d, 'date')) return;
                 if (gi >= 0) {
                     if (!b.groups) b.groups = {};
                     if (!b.groups[String(gi)]) b.groups[String(gi)] = {};
@@ -7891,7 +7914,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         all.__ts = Date.now(); lsSet('lock_settings', all);
         if (typeof window.syncLockSettingsToFirebase === 'function') window.syncLockSettingsToFirebase(all);
         const status = document.getElementById('lock-until-status');
-        if (status) status.textContent = `✅ Tanlangan ${subjects.length} ta fan (${subjects.join(', ')}) bo‘yicha ${count} ta sana ${until} gacha qulflandi${gi >= 0 ? ' (tanlangan guruh)' : ''}.`;
+        if (status) status.textContent = `✅ Tanlangan ${subjects.length} ta fan (${subjects.join(', ')}) bo‘yicha ${count} ta sana ${mode === 'range' ? from + ' dan ' + until + ' gacha' : until + ' gacha'} qulflandi${gi >= 0 ? ' (tanlangan guruh)' : ''}.`;
         loadLockDatesList(); render(); showSaved();
     };
     window.unlockLockUntilDate = function() {
@@ -7900,7 +7923,9 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         const until = document.getElementById('lock-until-date')?.value;
         const gi = Number(document.getElementById('lock-date-group-select')?.value ?? -1);
         const subjects = getSelectedLockSubjects('lock-date-subjects');
-        if (!cls || !q || !until || !subjects.length) return alert('Sinf, chorak, fan(lar) va oxirgi sanani tanlang.');
+        const mode = document.getElementById('lock-date-mode')?.value || 'until';
+        const from = document.getElementById('lock-from-date')?.value || '';
+        if (!cls || !q || !until || !subjects.length || (mode === 'range' && (!from || from > until))) return alert('Sinf, chorak, fan(lar) va to‘g‘ri sanalar oralig‘ini tanlang.');
         const all = lsGet('lock_settings', {}) || {};
         let count = 0;
         subjects.forEach(sub => {
@@ -7908,7 +7933,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
             const b = all[cls]?.dates?.[sub]?.[q];
             if (!b) return;
             dates.forEach((d, idx) => {
-                if (!d.iso || d.iso > until) return;
+                if (!lockDateMatches(d, 'date')) return;
                 if (gi >= 0) {
                     if (b.groups?.[String(gi)]) delete b.groups[String(gi)][idx];
                 } else {
@@ -7921,7 +7946,7 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         all.__ts = Date.now(); lsSet('lock_settings', all);
         if (typeof window.syncLockSettingsToFirebase === 'function') window.syncLockSettingsToFirebase(all);
         const status = document.getElementById('lock-until-status');
-        if (status) status.textContent = `🔓 Tanlangan ${subjects.length} ta fan (${subjects.join(', ')}) bo‘yicha ${count} ta sana ${until} gacha ochildi${gi >= 0 ? ' (tanlangan guruh)' : ''}.`;
+        if (status) status.textContent = `🔓 Tanlangan ${subjects.length} ta fan (${subjects.join(', ')}) bo‘yicha ${count} ta sana ${mode === 'range' ? from + ' dan ' + until + ' gacha' : until + ' gacha'} ochildi${gi >= 0 ? ' (tanlangan guruh)' : ''}.`;
         loadLockDatesList(); render(); showSaved();
     };
     window.loadLockDatesList = function() {
