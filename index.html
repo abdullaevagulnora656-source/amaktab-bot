@@ -1200,7 +1200,9 @@
                     <div style="display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
                         <label style="font-weight:bold; font-size:13px;">Sinf:</label>
                         <select id="acc-class-select" class="gi" style="width:130px; height:38px;" onchange="loadStudentAccountsList()"></select>
+                        <button class="tab-btn" style="background:#0284c7;color:white;border:none;height:38px;" onclick="autoCreateClassStudentAccounts()">⚡ Barcha o‘quvchilarga avtomatik login-parol va fanlarni biriktirish</button>
                     </div>
+                    <div style="font-size:11px;color:#475569;margin:-4px 0 10px;">Login va parol F.I.Sh. asosida avtomatik tuziladi; bazada takrorlanmasligi tekshiriladi. Barcha fanlar avtomatik belgilanadi.</div>
                     <div id="student-accounts-container" style="max-height:420px; overflow-y:auto; background:white; border:1px solid #e2e8f0; border-radius:6px; padding:10px;"></div>
                 </div>
 
@@ -4218,6 +4220,58 @@
     }
     function getStudentAccounts() { return lsGet('student_accounts', {}); }
     function saveStudentAccounts(d) { lsSet('student_accounts', d); window.syncStudentAccountsToFirebase(d); }
+
+    // F.I.Sh. asosida takrorlanmaydigan login va parol yaratish.
+    function studentCredentialSlug(name) {
+        const map = {'ў':'u','қ':'q','ғ':'g','ҳ':'h','ё':'yo','ж':'j','ч':'ch','ш':'sh','щ':'sh','ц':'ts','э':'e','ю':'yu','я':'ya','ъ':'','ь':'','o‘':'o','g‘':'g','oʻ':'o','gʻ':'g'};
+        let v=String(name||'').toLocaleLowerCase('uz');
+        Object.keys(map).forEach(k=>{v=v.split(k).join(map[k]);});
+        return v.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'').slice(0,24) || 'oquvchi';
+    }
+    function makeStudentCredentials(name, cls, studentName, accountsOverride) {
+        const base=studentCredentialSlug(name);
+        const usedLogins=new Set();
+        const usedPasswords=new Set();
+        const all=getStudentAccounts()||{};
+        Object.keys(all).forEach(c=>Object.keys(all[c]||{}).forEach(n=>{
+            if(c===cls && n===studentName)return;
+            const a=all[c][n]||{};
+            if(a.login)usedLogins.add(String(a.login).trim().toLowerCase());
+            if(a.password)usedPasswords.add(String(a.password).trim());
+        }));
+        getEmployeesList().forEach(e=>{
+            if(e.login)usedLogins.add(String(e.login).trim().toLowerCase());
+            if(e.password)usedPasswords.add(String(e.password).trim());
+        });
+        let login=base, i=1;
+        while(usedLogins.has(login.toLowerCase())) login=base+(i++);
+        let password=base+'1', j=1;
+        while(usedPasswords.has(password)) password=base+(++j);
+        return {login,password};
+    }
+    function ensureStudentAccount(cls, name, all) {
+        if(!all[cls])all[cls]={};
+        const acc=all[cls][name]||(all[cls][name]={login:'',password:'',subjects:[]});
+        if(!acc.login || !acc.password) {
+            const generated=makeStudentCredentials(name,cls,name,all);
+            if(!acc.login)acc.login=generated.login;
+            if(!acc.password)acc.password=generated.password;
+        }
+        acc.subjects=getClassSubjectsRaw(cls).map(x=>x.name);
+        return acc;
+    }
+    window.autoCreateClassStudentAccounts=function(){
+        const select=document.getElementById('acc-class-select');
+        const cls=select?.value;
+        if(!cls)return alert('Avval sinfni tanlang.');
+        const students=getOrderedRawStudentsRaw(cls);
+        if(!students.length)return alert('Bu sinfda o‘quvchilar yo‘q.');
+        const all=getStudentAccounts()||{};
+        students.forEach(name=>ensureStudentAccount(cls,name,all));
+        saveStudentAccounts(all);
+        loadStudentAccountsList();
+        alert(students.length+' ta o‘quvchiga barcha fanlar va takrorlanmaydigan login-parol biriktirildi.');
+    };
 
     window.loadStudentAccountsList = function() {
         const cls = document.getElementById('acc-class-select').value;
@@ -7393,6 +7447,9 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
         if (!sl[cls]) sl[cls] = [];
         sl[cls].push(name);
         saveStudentsListObj(sl);
+        const studentAccounts=getStudentAccounts()||{};
+        ensureStudentAccount(cls,name,studentAccounts);
+        saveStudentAccounts(studentAccounts);
         document.getElementById('new-student-name').value = '';
         loadAdminStudentsList(); renderStudentReorderList(); render();
     };
