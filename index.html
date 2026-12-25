@@ -6705,16 +6705,29 @@ YO‘Q — alohida tartibi bor sanalar o‘zgarishsiz qolsin.`);
     }
     function generateDates(cls, sub, q, groupIdx) {
         // Asosiy sinf-fan sanalari; guruh sanalari faqat o'sha guruhga qo'shiladi.
+        // Eski/buzilgan yozuvlarda null element uchrashi mumkin — uni xavfsiz o'tkazib yuboramiz.
+        const normalizeDateItems = (items) => (Array.isArray(items) ? items : [])
+            .filter(c => c && typeof c === 'object')
+            .map(c => {
+                const iso = typeof c.iso === 'string' ? c.iso : '';
+                const date = typeof c.date === 'string' ? c.date : (iso ? dateIsoToLabel(iso) : '');
+                return { iso, date, instance: Number(c.instance) || 0 };
+            })
+            .filter(c => c.iso || c.date);
         const baseCustom = getCustomDates(cls, sub, q);
-        const base = (baseCustom && baseCustom.length ? baseCustom : buildAutoCustomDates(cls, sub, q) || [])
-            .map(c => ({ iso: c.iso || '', date: c.date || (c.iso ? dateIsoToLabel(c.iso) : ''), instance: Number(c.instance) || 0 }));
+        const autoDates = buildAutoCustomDates(cls, sub, q);
+        const baseSource = Array.isArray(baseCustom) && baseCustom.length
+            ? baseCustom : (Array.isArray(autoDates) ? autoDates : []);
+        const base = normalizeDateItems(baseSource);
         const gi = Number(groupIdx);
         if (!Number.isInteger(gi) || gi < 0) return base;
-        const groupCustom = lsGet(`custom_dates_${cls}_${sub}_${q}_g_${gi}`, []) || [];
+        const groupCustom = lsGet(`custom_dates_${cls}_${sub}_${q}_g_${gi}`, []);
         const merged = base.slice();
-        (Array.isArray(groupCustom) ? groupCustom : []).forEach(c => {
-            const item = { iso: c.iso || '', date: c.date || (c.iso ? dateIsoToLabel(c.iso) : ''), instance: Number(c.instance) || 0 };
-            const exists = merged.some(x => ((item.iso && x.iso === item.iso) || (!item.iso && x.date === item.date)) && Number(x.instance || 0) === item.instance);
+        normalizeDateItems(groupCustom).forEach(item => {
+            const exists = merged.some(x =>
+                ((item.iso && x.iso === item.iso) || (!item.iso && x.date === item.date)) &&
+                Number(x.instance || 0) === item.instance
+            );
             if (!exists) merged.push(item);
         });
         merged.sort((a,b) => (a.iso || a.date || '').localeCompare(b.iso || b.date || '') || Number(a.instance || 0) - Number(b.instance || 0));
